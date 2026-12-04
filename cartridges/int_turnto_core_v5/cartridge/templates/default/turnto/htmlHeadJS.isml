@@ -1,6 +1,9 @@
 <!--suppress CheckEmptyScriptTag -->
-<iscomment>This template includes the turnToConfig object configuration for dynamic page IDs.
-NOTE: The template only features base functionality out of the box, in order to get advanced features you will need to configure via the following code, other installation code and TurnTo dashboard, see documentation for further details.
+<iscomment>
+    This template includes the turnToConfig object configuration for dynamic page IDs.
+    NOTE: The template only features base functionality out of the box, in order to get advanced features you will need
+        to configure via the following code, other installation code and TurnTo dashboard, see documentation for further
+        details.
 </iscomment>
 
 <isset name="TurnToHelper" value="${require('*/cartridge/scripts/util/TurnToHelperUtil')}" scope="page"/>
@@ -35,22 +38,25 @@ NOTE: The template only features base functionality out of the box, in order to 
                 type: 'post',
                 dataType: 'json',
                 success: function (data) {
-                    if (data.error) {
-                        console.error('SpeedFlex SSO Error:', data.errorMessage);
+                    if (!data || data.error) {
+                        console.error('SpeedFlex SSO Error:', data && data.errorMessage);
+                        TurnToCmd('ssoRegDone', { context: contextObj, userDataToken: null });
                         return;
                     }
 
                     if (data.isUserLoggedIn) {
-                        TurnToCmd('ssoRegDone', { context: contextObj, userDataToken: data.userDataToken });
+                        TurnToCmd('ssoRegDone', { context: contextObj, userDataToken: data.userDataToken || null });
                     } else if (data.redirectUrl) {
                         window.sessionStorage.setItem('ttContextObj', contextObj);
                         window.location.href = data.redirectUrl;
                     } else {
                         console.error('SpeedFlex SSO Error: No redirect URL provided');
+                        TurnToCmd('ssoRegDone', { context: contextObj, userDataToken: null });
                     }
                 },
                 error: function (jqXHR, textStatus, errorThrown) {
                     console.error('SpeedFlex SSO AJAX Error:', errorThrown);
+                    TurnToCmd('ssoRegDone', { context: contextObj, userDataToken: null });
                 }
             });
         },
@@ -60,17 +66,21 @@ NOTE: The template only features base functionality out of the box, in order to 
                 type: 'post',
                 dataType: 'json',
                 success: function (data) {
-                    TurnToCmd('loggedInDataFnDone', { context: contextObj, loggedInData: data.userDataToken });
+                    if (!data || data.error) {
+                        console.error('SpeedFlex SSO Error:', data && data.errorMessage);
+                    }
+                    TurnToCmd('loggedInDataFnDone', { context: contextObj, loggedInData: (data && data.userDataToken) || null });
                 },
                 error: function (jqXHR, textStatus, errorThrown) {
                     console.error('SpeedFlex SSO AJAX Error:', errorThrown);
+                    TurnToCmd('loggedInDataFnDone', { context: contextObj, loggedInData: null });
                 }
             });
         },
         logout: function() {
             $.ajax({
                 url: "${URLUtils.url('SpeedFlex-LoggedOut')}",
-                type: 'get',
+                type: 'post',
                 dataType: 'json',
                 success: function (data) {},
                 error: function (jqXHR, textStatus, errorThrown) {
@@ -88,31 +98,32 @@ NOTE: The template only features base functionality out of the box, in order to 
             xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
 
             xhr.onload = function() {
+                var userDataToken = null;
                 try {
                     if (xhr.status === 200) {
                         var data = JSON.parse(xhr.responseText);
 
-                        if (data.error) {
-                            console.error('SpeedFlex SSO Error in ssoRegistered:', data.errorMessage);
-                            window.sessionStorage.removeItem('ttContextObj');
-                            return;
-                        }
-
-                        if (data.isUserLoggedIn) {
-                            TurnToCmd('ssoRegDone', { context: contextObj, userDataToken: data.userDataToken });
+                        if (!data || data.error) {
+                            console.error('SpeedFlex SSO Error in ssoRegistered:', data && data.errorMessage);
+                        } else if (data.isUserLoggedIn) {
+                            userDataToken = data.userDataToken || null;
                         } else {
                             console.error('SpeedFlex SSO: User still not logged in after redirect');
                         }
+                    } else {
+                        console.error('SpeedFlex SSO AJAX Error:', xhr.status);
                     }
                 } catch (e) {
                     console.error("Error parsing response in ssoRegistered:", e);
                 }
                 window.sessionStorage.removeItem('ttContextObj');
+                TurnToCmd('ssoRegDone', { context: contextObj, userDataToken: userDataToken });
             };
 
             xhr.onerror = function() {
                 console.error('SpeedFlex SSO AJAX Error:', xhr.status);
                 window.sessionStorage.removeItem('ttContextObj');
+                TurnToCmd('ssoRegDone', { context: contextObj, userDataToken: null });
             };
 
             xhr.send();

@@ -5,7 +5,7 @@ var Mac = require('dw/crypto/Mac');
 var Encoding = require('dw/crypto/Encoding');
 var Bytes = require('dw/util/Bytes');
 
-/* Script Includes*/
+/* Script Includes */
 var turnToHelper = require('*/cartridge/scripts/util/TurnToHelperUtil');
 
 /**
@@ -41,23 +41,28 @@ function computeJwtToken(payload, secretKey) {
 }
 
 /**
- * Get TornTo UserData JWT token
- * @description Create TornTo JWT token
+ * Get TurnTo UserData JWT token
+ * @description Create TurnTo JWT token
  * @param {dw.customer.Customer} currentCustomer - customer object
- * @param {string} userAuthToken - user authorization token
- * @returns {string} - JWT token
+ * @returns {string|null} - JWT token
  */
-function getUserDataToken(currentCustomer, userAuthToken) {
+function getUserDataToken(currentCustomer) {
     var turnToKeys = turnToHelper.getLocalizedSitePreferenceFromRequestLocale();
     var turntoAuthKey = turnToKeys && Object.hasOwnProperty.call(turnToKeys, 'turntoAuthKey') ? turnToKeys.turntoAuthKey : null;
     var jwt = null;
-    if (currentCustomer.authenticated && currentCustomer.registered && turntoAuthKey) {
+    if (
+        currentCustomer &&
+        currentCustomer.authenticated &&
+        currentCustomer.registered &&
+        currentCustomer.profile &&
+        currentCustomer.profile.customerNo &&
+        turntoAuthKey
+    ) {
         var data = {
             fn: currentCustomer.profile.firstName,
             ln: currentCustomer.profile.lastName,
-            nn: currentCustomer.profile.firstName + currentCustomer.profile.lastName,
             e: currentCustomer.profile.email,
-            ua: userAuthToken,
+            ua: currentCustomer.profile.customerNo,
             iss: 'TurnTo',
             exp: Math.floor((Date.now() / 1000) + 86400)
         };
@@ -67,20 +72,26 @@ function getUserDataToken(currentCustomer, userAuthToken) {
 }
 
 /**
- * @description Create TornTo LoggedInData JWT token
+ * @description Create TurnTo LoggedInData JWT token
  * @param {dw.customer.Customer} currentCustomer - customer object
- * @param {string} userAuthToken - user authorization token
- * @returns {string} - JWT token
+ * @returns {string|null} - JWT token
  */
-function getLoggedInDataToken(currentCustomer, userAuthToken) {
+function getLoggedInDataToken(currentCustomer) {
     var turnToKeys = turnToHelper.getLocalizedSitePreferenceFromRequestLocale();
     var turntoAuthKey = turnToKeys && Object.hasOwnProperty.call(turnToKeys, 'turntoAuthKey') ? turnToKeys.turntoAuthKey : null;
     var jwt = null;
-    if (currentCustomer.authenticated && currentCustomer.registered && turntoAuthKey) {
+    if (
+        currentCustomer &&
+        currentCustomer.authenticated &&
+        currentCustomer.registered &&
+        currentCustomer.profile &&
+        currentCustomer.profile.customerNo &&
+        turntoAuthKey
+    ) {
         var data = {
             iss: 'TurnTo',
             exp: Math.floor((Date.now() / 1000) + 86400),
-            ua: userAuthToken,
+            ua: currentCustomer.profile.customerNo,
             e: currentCustomer.profile.email
         };
         jwt = computeJwtToken(data, turntoAuthKey);
