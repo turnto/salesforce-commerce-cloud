@@ -19,12 +19,23 @@ NOTE: The template only features base functionality out of the box, in order to 
     <script type="text/javascript">var turnToProductSku = '<isprint value="${product_sku}" encoding="jsonvalue"/>'</script>
 </isif>
 
+<isscript>
+    var System = require('dw/system/System');
+    var mode = System.getCompatibilityMode(); // e.g. 2102 or 1802
+    // Format 2102 -> "21.2"
+    var compatibilityMode = mode ? (Math.floor(mode / 100) + '.' + (mode % 100)) : 'unknown';
+</isscript>
+<isscript>
+    var ttPluginVersion = Resource.msg('turnTo.version.turnToCartridge', 'turnTo', '');
+    var ttArchitecture = Resource.msg('turnTo.version.architecture', 'turnTo', '');
+    var ttArchitectureVersion = Resource.msg('global.version.number', 'version', Resource.msg('revisioninfo.revisionnumber', 'revisioninfo', 'unknown'));
+</isscript>
+
 <isset name="ServiceFactory" value="${require('*/cartridge/scripts/util/ServiceFactory')}" scope="page"/>
 <script type="text/javascript">
-    var useVariantsPreference = <isprint value="${ServiceFactory.getUseVariantsPreference()}" encoding="jshtml"/>
+    var useVariantsPreference = <isprint value="${!!ServiceFactory.getUseVariantsPreference()}" encoding="jshtml"/>
 </script>
 
-<isset name="baseSiteVer" value="${Resource.msg('global.version.number','version', Resource.msg('revisioninfo.revisionnumber','revisioninfo','unknown version'))}" scope="page"/>
 <script type="text/javascript">
 	//NOTE: The following conditionals are examples, please adjust as necessary for your implementation
 	//NOTE: These can be modified if you need more or less defined page IDs. Be sure to also modify the page IDs in 'TurnToHelperUtil.js', function 'getPageID'
@@ -119,21 +130,24 @@ NOTE: The template only features base functionality out of the box, in order to 
         }
     }
 
-	var extensionVersion = {
-		architecture: "${Resource.msg('turnTo.version.architecture','turnTo','')}",
-		sfccPlatform: "${Resource.msg('global.version.number','version', Resource.msg('revisioninfo.revisionnumber','revisioninfo','unknown version'))}",
-		turnToCartridge: "${Resource.msg('turnTo.version.turnToCartridge','turnTo','')}"
-	};
+    var commercePlatform = {
+        name: "sfcc",
+        platformVersion: '<isprint value="${compatibilityMode}" encoding="jsblock"/>',
+        pluginVersion: '<isprint value="${ttPluginVersion}" encoding="jsblock"/>',
+        architecture: '<isprint value="${ttArchitecture}" encoding="jsblock"/>',
+        architectureVersion: '<isprint value="${ttArchitectureVersion}" encoding="jsblock"/>',
+    };
 
     var turnToConfig = {
-        locale: "${request.getLocale()}",
-        extensionVersion: extensionVersion,
+        locale: '<isprint value="${request.getLocale()}" encoding="jsblock"/>',
+        commercePlatform: commercePlatform,
         sso: ssoConfig
     };
 
-	if('${pageID}' === 'pdp-page') {
+    var ttPageID = '<isprint value="${pageID}" encoding="jsblock"/>';
+	if(ttPageID === 'pdp-page') {
         turnToConfig.pageId = "pdp-page";
-        turnToConfig.sku = "${product_sku}";
+        turnToConfig.sku = '<isprint value="${product_sku}" encoding="jsblock"/>';
         /* Optional: "Gallery Row Widget" - Add one or more SKUs as an array */
         // turnToConfig.gallery = {
         //     skus: []
@@ -148,10 +162,10 @@ NOTE: The template only features base functionality out of the box, in order to 
         //     onFinish: function() {}
         // };
         ssoRegistered()
-	} else if ('${pageID}' === 'order-confirmation-page') {
+	} else if (ttPageID === 'order-confirmation-page') {
         turnToConfig.pageId = "order-confirmation-page";
-        turnToConfig.sku = "${product_sku}";
-	} else if ('${pageID}' === 'search-page') {
+        turnToConfig.sku = '<isprint value="${product_sku}" encoding="jsblock"/>';
+	} else if (ttPageID === 'search-page') {
         turnToConfig.pageId = "search-page";
         /* Optional: "Comments Pinboard Teaser" */
         // turnToConfig.commentsPinboardTeaser = {
@@ -161,11 +175,11 @@ NOTE: The template only features base functionality out of the box, in order to 
         //     brands: [],
         //     onFinish: function() {}
         // }
-	} else if ('${pageID}' === 'pinboard-page') {
+	} else if (ttPageID === 'pinboard-page') {
         turnToConfig.pageId = "vc-pinboard-page";
         /* Optional: "Visual Content Pinboard" - Add SKUs, tags, brands, or any combination. */
         // turnToConfig.vcPinboard = {};
-	} else if ('${pageID}' === 'landing-page') {
+	} else if (ttPageID === 'landing-page') {
         turnToConfig.pageId = "email-landing-page";
     } else {
 		turnToConfig.pageId = "non-defined-page";
