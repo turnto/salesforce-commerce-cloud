@@ -133,9 +133,9 @@ NOTE: The template only features base functionality out of the box, in order to 
     var commercePlatform = {
         name: "sfcc",
         platformVersion: '<isprint value="${compatibilityMode}" encoding="jsblock"/>',
-        pluginVersion: '<isprint value="${compatibilityMode}" encoding="jsblock"/>',
-        architecture: '<isprint value="${compatibilityMode}" encoding="jsblock"/>',
-        architectureVersion: '<isprint value="${compatibilityMode}" encoding="jsblock"/>',
+        pluginVersion: '<isprint value="${ttPluginVersion}" encoding="jsblock"/>',
+        architecture: '<isprint value="${ttArchitecture}" encoding="jsblock"/>',
+        architectureVersion: '<isprint value="${ttArchitectureVersion}" encoding="jsblock"/>',
     };
 
     var turnToConfig = {
