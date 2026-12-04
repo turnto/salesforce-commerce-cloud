@@ -25,10 +25,15 @@ NOTE: The template only features base functionality out of the box, in order to 
     // Format 2102 -> "21.2"
     var compatibilityMode = mode ? (Math.floor(mode / 100) + '.' + (mode % 100)) : 'unknown';
 </isscript>
+<isscript>
+    var ttPluginVersion = Resource.msg('turnTo.version.turnToCartridge', 'turnTo', '');
+    var ttArchitecture = Resource.msg('turnTo.version.architecture', 'turnTo', '');
+    var ttArchitectureVersion = Resource.msg('global.version.number', 'version', Resource.msg('revisioninfo.revisionnumber', 'revisioninfo', 'unknown'));
+</isscript>
 
 <isset name="ServiceFactory" value="${require('*/cartridge/scripts/util/ServiceFactory')}" scope="page"/>
 <script type="text/javascript">
-    var useVariantsPreference = <isprint value="${ServiceFactory.getUseVariantsPreference()}" encoding="jshtml"/>
+    var useVariantsPreference = <isprint value="${!!ServiceFactory.getUseVariantsPreference()}" encoding="jshtml"/>
 </script>
 
 <script type="text/javascript">
@@ -127,21 +132,22 @@ NOTE: The template only features base functionality out of the box, in order to 
 
     var commercePlatform = {
         name: "sfcc",
-        platformVersion: "<isprint value="${compatibilityMode}" encoding="jsonvalue"/>",
-        pluginVersion: "<isprint value="${Resource.msg('turnTo.version.turnToCartridge','turnTo','')}" encoding="jsonvalue"/>",
-        architecture: "<isprint value="${Resource.msg('turnTo.version.architecture','turnTo','')}" encoding="jsonvalue"/>",
-        architectureVersion: "<isprint value="${Resource.msg('global.version.number','version', Resource.msg('revisioninfo.revisionnumber','revisioninfo','unknown'))}" encoding="jsonvalue"/>"
+        platformVersion: '<isprint value="${compatibilityMode}" encoding="jsblock"/>',
+        pluginVersion: '<isprint value="${compatibilityMode}" encoding="jsblock"/>',
+        architecture: '<isprint value="${compatibilityMode}" encoding="jsblock"/>',
+        architectureVersion: '<isprint value="${compatibilityMode}" encoding="jsblock"/>',
     };
 
     var turnToConfig = {
-        locale: "<isprint value="${request.getLocale()}" encoding="jsonvalue"/>",
+        locale: '<isprint value="${request.getLocale()}" encoding="jsblock"/>',
         commercePlatform: commercePlatform,
         sso: ssoConfig
     };
 
-	if('<isprint value="${pageID}" encoding="jsonvalue"/>' === 'pdp-page') {
+    var ttPageID = '<isprint value="${pageID}" encoding="jsblock"/>';
+	if(ttPageID === 'pdp-page') {
         turnToConfig.pageId = "pdp-page";
-        turnToConfig.sku = "<isprint value="${product_sku}" encoding="jsonvalue"/>";
+        turnToConfig.sku = '<isprint value="${product_sku}" encoding="jsblock"/>';
         /* Optional: "Gallery Row Widget" - Add one or more SKUs as an array */
         // turnToConfig.gallery = {
         //     skus: []
@@ -156,10 +162,10 @@ NOTE: The template only features base functionality out of the box, in order to 
         //     onFinish: function() {}
         // };
         ssoRegistered()
-	} else if ('<isprint value="${pageID}" encoding="jsonvalue"/>' === 'order-confirmation-page') {
+	} else if (ttPageID === 'order-confirmation-page') {
         turnToConfig.pageId = "order-confirmation-page";
-        turnToConfig.sku = "<isprint value="${product_sku}" encoding="jsonvalue"/>";
-	} else if ('<isprint value="${pageID}" encoding="jsonvalue"/>' === 'search-page') {
+        turnToConfig.sku = '<isprint value="${product_sku}" encoding="jsblock"/>';
+	} else if (ttPageID === 'search-page') {
         turnToConfig.pageId = "search-page";
         /* Optional: "Comments Pinboard Teaser" */
         // turnToConfig.commentsPinboardTeaser = {
@@ -169,11 +175,11 @@ NOTE: The template only features base functionality out of the box, in order to 
         //     brands: [],
         //     onFinish: function() {}
         // }
-	} else if ('<isprint value="${pageID}" encoding="jsonvalue"/>' === 'pinboard-page') {
+	} else if (ttPageID === 'pinboard-page') {
         turnToConfig.pageId = "vc-pinboard-page";
         /* Optional: "Visual Content Pinboard" - Add SKUs, tags, brands, or any combination. */
         // turnToConfig.vcPinboard = {};
-	} else if ('<isprint value="${pageID}" encoding="jsonvalue"/>' === 'landing-page') {
+	} else if (ttPageID === 'landing-page') {
         turnToConfig.pageId = "email-landing-page";
     } else {
 		turnToConfig.pageId = "non-defined-page";
