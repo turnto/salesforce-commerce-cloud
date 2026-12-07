@@ -24,6 +24,40 @@ var Status = require('dw/system/Status');
 var TurnToHelper = require('*/cartridge/scripts/util/TurnToHelperUtil');
 
 /**
+ * Parses an optional non-negative integer count attribute from a TurnTo feed node.
+ * Absent or empty attributes are treated as omitted (not an error) since feed formats vary.
+ * @param {*} rawValue - Raw XML attribute value
+ * @returns {Object} Parsed count result with present, valid, and value properties
+ */
+function parseOptionalCount(rawValue) {
+    var str = rawValue != null ? String(rawValue).trim() : '';
+    if (str === '') {
+        return { present: false, valid: true, value: null };
+    }
+    if (/^\d+$/.test(str)) {
+        return { present: true, valid: true, value: parseInt(str, 10) };
+    }
+    return { present: true, valid: false, value: null };
+}
+
+/**
+ * Parses and validates an average star rating preserving feed precision.
+ * @param {*} rawText - Raw XML element text
+ * @returns {number|null} Validated rating between 0 and 5, or null if invalid
+ */
+function parseRating(rawText) {
+    var str = rawText != null ? String(rawText).trim() : '';
+    if (str === '') {
+        return null;
+    }
+    var num = Number(str);
+    if (!(num >= 0 && num <= 5)) {
+        return null;
+    }
+    return num;
+}
+
+/**
  * @function
  * @name run
  * @description The main function.
@@ -33,6 +67,7 @@ var run = function run() {
     var xmlStreamReader = null;
     var fileReader = null;
     var error = false;
+    var missingFileLocales = [];
 
     try {
         var args = arguments[0];
@@ -78,40 +113,81 @@ var run = function run() {
                             var localElementName = xmlStreamReader.getLocalName();
                             if (localElementName === 'product') {
                                 var product = null;
+                                var sku;
                                 try {
                                     var productNode = xmlStreamReader.readXMLObject();
-                                    product = ProductMgr.getProduct(productNode.attribute('sku'));
-                                    if (product != null) {
+                                    sku = String(productNode.attribute('sku')).trim();
+                                    if (!sku) {
+                                        error = true;
                                         if (logging) {
-                                            Logger.info('INFO product is found, product id = {0}', product.ID);
+                                            Logger.error('ERROR missing sku attribute on <product> element');
                                         }
-                                        var reviewCount = parseInt(productNode.attribute('review_count'), 10);
-                                        var relatedReviewCount = parseInt(productNode.attribute('related_review_count'), 10);
-                                        var commentCount = parseInt(productNode.attribute('comment_count'), 10);
-                                        // Round the rating to the nearest 0.5
-                                        var rating = Math.round((parseFloat(productNode.toString())) * 100.0) / 100.0;
+                                    } else {
+                                        product = ProductMgr.getProduct(sku);
+                                        if (product != null) {
+                                            if (logging) {
+                                                Logger.info('INFO product is found, product id = {0}', product.ID);
+                                            }
+                                            var rawReviewCount = productNode.attribute('review_count');
+                                            var rawRelatedReviewCount = productNode.attribute('related_review_count');
+                                            var rawCommentCount = productNode.attribute('comment_count');
+                                            var reviewCount = parseOptionalCount(rawReviewCount);
+                                            var relatedReviewCount = parseOptionalCount(rawRelatedReviewCount);
+                                            var commentCount = parseOptionalCount(rawCommentCount);
+                                            // Rating is the text content of the <product> element, e.g. <product ...>4.6</product>
+                                            var ratingText = productNode.text().toString();
+                                            var rating = parseRating(ratingText);
 
-                                        Logger.info('INFO setting rating {0}', rating);
+                                            if (rating === null) {
+                                                error = true;
+                                                if (logging) {
+                                                    Logger.error('ERROR invalid rating for product sku={0}. Raw text: {1}', sku, ratingText);
+                                                }
+                                            } else if (!reviewCount.valid || !relatedReviewCount.valid || !commentCount.valid) {
+                                                error = true;
+                                                if (logging) {
+                                                    Logger.error('ERROR invalid review counts for product sku={0}. review_count={1}, related_review_count={2}, comment_count={3}', sku, rawReviewCount, rawRelatedReviewCount, rawCommentCount);
+                                                }
+                                            } else {
+                                                if (logging) {
+                                                    Logger.info('INFO setting rating {0} for sku {1}', rating, sku);
+                                                }
 
-                                        // eslint-disable-next-line no-loop-func
-                                        Transaction.wrap(function () {
-                                            product.custom.turntoAverageRating = rating;
-                                            product.custom.turntoReviewCount = reviewCount;
-                                            product.custom.turntoRelatedReviewCount = relatedReviewCount;
-                                            product.custom.turntoCommentCount = commentCount;
-                                        });
-                                    } else if (productNotFoundStatus === 'ERROR') {
-                                        if (logging) {
-                                            Logger.error('ERROR product is NULL, product id = {0}', productNode.attribute('sku'));
-                                            return new Status(Status.ERROR, 'ERROR', 'Product is NULL, product id = {0}', productNode.attribute('sku'));
+                                                // Use explicit begin/commit to avoid function-in-loop closure
+                                                Transaction.begin();
+                                                try {
+                                                    product.custom.turntoAverageRating = rating;
+                                                    if (reviewCount.present) {
+                                                        product.custom.turntoReviewCount = reviewCount.value;
+                                                    }
+                                                    if (relatedReviewCount.present) {
+                                                        product.custom.turntoRelatedReviewCount = relatedReviewCount.value;
+                                                    }
+                                                    if (commentCount.present) {
+                                                        product.custom.turntoCommentCount = commentCount.value;
+                                                    }
+                                                    Transaction.commit();
+                                                } catch (t) {
+                                                    Transaction.rollback();
+                                                    error = true;
+                                                    if (logging) {
+                                                        Logger.error('ERROR updating product sku={0} failed due to {1}', sku, t.message);
+                                                    }
+                                                }
+                                            }
+                                        } else if (productNotFoundStatus === 'ERROR') {
+                                            error = true;
+                                            if (logging) {
+                                                Logger.error('ERROR product is NULL, product id = {0}', sku);
+                                            }
+                                        } else if (logging) {
+                                            Logger.info('INFO product is NULL, product id = {0}', sku);
                                         }
-                                    } else if (logging) {
-                                        Logger.info('INFO product is NULL, product id = {0}', productNode.attribute('sku'));
                                     }
                                 } catch (e) {
                                     error = true;
                                     if (logging) {
-                                        Logger.error('Product SKU {0} failed to update due to {1}', product.ID, e.message);
+                                        Logger.error('Product SKU {0} failed to update due to {1}', (product && product.ID) ? product.ID : (sku || 'UNKNOWN'), e.message);
                                     }
                                 }
                             }
@@ -119,17 +195,26 @@ var run = function run() {
                     }
                 } else {
                     Logger.error('FAILED: File not found. File Name: {0} for Locale: {1}', importfile.fullPath, currentLocale);
+                    missingFileLocales.push(currentLocale);
                 }
             } finally {
                 if (xmlStreamReader != null) {
                     xmlStreamReader.close();
+                    xmlStreamReader = null;
                 }
                 if (fileReader != null) {
                     fileReader.close();
+                    fileReader = null;
                 }
-                // Archive file
-                var theArchiveFile = new File(archiveFile.fullPath + File.SEPARATOR + importfile.getName());
-                importfile.renameTo(theArchiveFile);
+                // Archive file per locale to avoid collisions across locales
+                if (importfile && importfile.exists()) {
+                    var localeArchiveDir = new File(archiveFile.fullPath + File.SEPARATOR + currentLocale);
+                    if (!localeArchiveDir.exists()) {
+                        localeArchiveDir.mkdirs();
+                    }
+                    var theArchiveFile = new File(localeArchiveDir.fullPath + File.SEPARATOR + importfile.getName());
+                    importfile.renameTo(theArchiveFile);
+                }
             }
         });
     } catch (exception) {
@@ -144,9 +229,14 @@ var run = function run() {
         }
     }
 
+    // A missing locale file is reported but does not fail the step, since not every locale is guaranteed to receive a feed
+    var missingFileNote = missingFileLocales.length
+        ? ' No import file found for locale(s): ' + missingFileLocales.join(', ') + '.'
+        : '';
+
     return (error)
-        ? new Status(Status.ERROR, 'ERROR', 'FAILED An exception occurred while attempting to import ONE or MORE average ratings, please see prior error messages for details of individual product update errors.')
-        : new Status(Status.OK, 'OK', 'Import Average Ratings was successful.');
+        ? new Status(Status.ERROR, 'ERROR', 'FAILED An exception occurred while attempting to import ONE or MORE average ratings, please see prior error messages for details of individual product update errors.' + missingFileNote)
+        : new Status(Status.OK, 'OK', 'Import Average Ratings was successful.' + missingFileNote);
 };
 
 exports.Run = run;
