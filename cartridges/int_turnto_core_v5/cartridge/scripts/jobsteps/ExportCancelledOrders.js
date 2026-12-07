@@ -18,7 +18,7 @@ var OrderMgr = require('dw/order/OrderMgr');
 var Calendar = require('dw/util/Calendar');
 var Status = require('dw/system/Status');
 
-/* Script Modules*/
+/* Script Modules */
 var TurnToHelper = require('*/cartridge/scripts/util/TurnToHelperUtil');
 var OrderWriterHelper = require('*/cartridge/scripts/util/OrderWriterHelper');
 
@@ -29,7 +29,7 @@ var OrderWriterHelper = require('*/cartridge/scripts/util/OrderWriterHelper');
  * @returns {dw.system.Status} The exit status for the job step
  */
 exports.Run = function () {
-    var fileWriter = null;
+    var errors = [];
     try {
         var args = arguments[0];
 
@@ -48,20 +48,22 @@ exports.Run = function () {
         var cancelledOrderDays = Site.getCurrent().getCustomPreferenceValue('turntoCancelledOrderDays');
 
         if (empty(cancelledOrderDays)) {
-            return new Status(Status.ERROR, 'ERROR', 'Mandatory site preference "turntoHistoricalOrderDays" is missing. Export File Name = (' + exportFileName + ')');
+            return new Status(Status.ERROR, 'ERROR', 'Mandatory site preference "turntoCancelledOrderDays" is missing. Export File Name = (' + exportFileName + ')');
         }
 
         // Get the file path where the output will be stored
         var impexPath = File.getRootDirectory(File.IMPEX).getFullPath();
 
+        var dateLimit = new Calendar();
+        dateLimit.add(Calendar.DAY_OF_YEAR, cancelledOrderDays * -1);
+
         // loop through all allowed locales per site
         TurnToHelper.getAllowedLocales().forEach(function (currentLocale) {
+            var fileWriter = null;
+            var orders = null;
             try {
-                var dateLimit = new Calendar();
-                dateLimit.add(Calendar.DAY_OF_YEAR, cancelledOrderDays * -1);
-
                 var query = 'lastModified >= {0} AND customerLocaleID = {1} AND (status = {2} OR status = {3})';
-                var orders = OrderMgr.searchOrders(query, 'creationDate asc', dateLimit.getTime(), currentLocale, Order.ORDER_STATUS_CANCELLED, Order.ORDER_STATUS_FAILED);
+                orders = OrderMgr.searchOrders(query, 'creationDate asc', dateLimit.getTime(), currentLocale, Order.ORDER_STATUS_CANCELLED, Order.ORDER_STATUS_FAILED);
 
                 if (orders.count) {
                     // Create a TurnTo directory if one doesn't already exist
@@ -80,28 +82,29 @@ exports.Run = function () {
                     // set the request to the current locale so localized attributes will be used
                     request.setLocale(currentLocale);
 
-                    try {
-                        while (orders.hasNext()) {
-                            var order = orders.next();
+                    while (orders.hasNext()) {
+                        var order = orders.next();
+                        try {
                             // using the order writer helper, write the product data
                             OrderWriterHelper.writeCancelledOrderData(order, fileWriter);
-                        }
-                    } finally {
-                        if (orders != null) {
-                            orders.close();
+                        } catch (e) {
+                            errors.push(TurnToHelper.logJobError('Failed to write cancelled order ' + order.getOrderNo() + ' for locale "' + currentLocale + '"', e));
                         }
                     }
                 }
             } catch (e) {
-                throw new Error('FAILED: Error message: ' + e.message);
+                errors.push(TurnToHelper.logJobError('Failed to export cancelled orders for locale "' + currentLocale + '"', e));
             } finally {
-                if (fileWriter != null) {
-                    fileWriter.close();
-                }
+                TurnToHelper.closeQuietly(orders, 'Failed to close cancelled orders for locale "' + currentLocale + '"', errors);
+                TurnToHelper.closeQuietly(fileWriter, 'Failed to close export file for locale "' + currentLocale + '"', errors);
             }
         });
     } catch (exception) {
-        return new Status(Status.ERROR, 'ERROR', 'FAILED An exception occurred while attempting to export cancelled orders. Error message: ' + exception.message);
+        errors.push(TurnToHelper.logJobError('An exception occurred while attempting to export cancelled orders', exception));
+    }
+
+    if (errors.length) {
+        return new Status(Status.ERROR, 'ERROR', 'FAILED Export Cancelled Orders completed with ' + errors.length + ' error(s).' + TurnToHelper.summarizeJobErrors(errors));
     }
     return new Status(Status.OK, 'OK', 'Export Cancelled Orders was successful.');
 };

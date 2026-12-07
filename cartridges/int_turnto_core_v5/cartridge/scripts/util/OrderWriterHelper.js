@@ -14,7 +14,7 @@ var StringUtils = require('dw/util/StringUtils');
 var TurnToHelper = require('*/cartridge/scripts/util/TurnToHelperUtil');
 
 var OrderWriterHelper = {
-	/**
+    /**
 	 * @function
 	 * @name writeOrderData
 	 * @param {dw.order.Order} order - order
@@ -22,7 +22,7 @@ var OrderWriterHelper = {
 	 * @param {string} currentLocale - The name of the localized
 	 */
     writeOrderData: function (order, fileWriter, currentLocale) {
-		// Get all of the product line items for the order
+        // Get all product line items for the order
         var products = order.getAllProductLineItems();
 
         var useVariants = Site.getCurrent().getCustomPreferenceValue('turntoUseVariants') === true;
@@ -35,54 +35,46 @@ var OrderWriterHelper = {
                     product = product.getVariationModel().getMaster();
                 }
 
-				// ORDERID
-                fileWriter.write(order.getOrderNo());
-                fileWriter.write('\t');
+                // Build the full row before writing so a failure mid-row cannot leave a partial line in the file
+                var columns = [];
 
-				// ORDERDATE
-				// Format: 2011-08-25 20:50:15
+                // ORDERID
+                columns.push(TurnToHelper.replaceNull(order.getOrderNo(), ''));
+
+                // ORDERDATE
+                // Format: 2011-08-25 20:50:15
                 var creationDate = order.getCreationDate();
-                var creationStr = StringUtils.formatCalendar(new Calendar(creationDate), 'yyyy-MM-dd hh:mm:ss');
-                fileWriter.write(creationStr);
-                fileWriter.write('\t');
+                columns.push(StringUtils.formatCalendar(new Calendar(creationDate), 'yyyy-MM-dd HH:mm:ss'));
 
-				// EMAIL
-                fileWriter.write(order.getCustomerEmail());
-                fileWriter.write('\t');
+                // EMAIL
+                columns.push(TurnToHelper.replaceNull(order.getCustomerEmail(), ''));
 
-				// ITEMTITLE
-                fileWriter.write(TurnToHelper.replaceNull(product.getName(), ''));
-                fileWriter.write('\t');
+                // ITEMTITLE
+                columns.push(TurnToHelper.replaceNull(product.getName(), ''));
 
-				// ITEMURL
-                fileWriter.write(URLUtils.http('Product-Show', 'pid', product.getID()).toString());
-                fileWriter.write('\t');
+                // ITEMURL
+                columns.push(URLUtils.http('Product-Show', 'pid', product.getID()).toString());
 
-				// ITEMLINEID
-                fileWriter.write('\t');
+                // ITEMLINEID
+                columns.push('');
 
-				// ZIP
+                // ZIP
                 var billingAddress = order.getBillingAddress();
-                fileWriter.write(billingAddress.getPostalCode());
-                fileWriter.write('\t');
+                columns.push(billingAddress ? TurnToHelper.replaceNull(billingAddress.getPostalCode(), '') : '');
 
-				// FIRSTNAME
-                fileWriter.write(TurnToHelper.replaceNull(billingAddress.getFirstName(), ''));
-                fileWriter.write('\t');
+                // FIRSTNAME
+                columns.push(billingAddress ? TurnToHelper.replaceNull(billingAddress.getFirstName(), '') : '');
 
-				// LASTNAME
-                fileWriter.write(TurnToHelper.replaceNull(billingAddress.getLastName(), ''));
-                fileWriter.write('\t');
+                // LASTNAME
+                columns.push(billingAddress ? TurnToHelper.replaceNull(billingAddress.getLastName(), '') : '');
 
-				// SKU
-                fileWriter.write(TurnToHelper.replaceNull(product.getID(), ''));
-                fileWriter.write('\t');
+                // SKU
+                columns.push(TurnToHelper.replaceNull(product.getID(), ''));
 
-				// PRICE
-                fileWriter.write(productLineItem.getAdjustedNetPrice().getValue().toString());
-                fileWriter.write('\t');
+                // PRICE
+                columns.push(productLineItem.getAdjustedNetPrice().getValue().toString());
 
-				// ITEMIMAGEURL
+                // ITEMIMAGEURL
                 var image = product.getImage('hi-res', 0);
                 if (image == null) {
                     image = product.getImage('large', 0);
@@ -97,36 +89,32 @@ var OrderWriterHelper = {
                     image = product.getImage('swatch', 0);
                 }
 
-                if (image != null) {
-                    fileWriter.write(image.getAbsURL().toString());
-                }
-                fileWriter.write('\t');
+                columns.push(image != null ? image.getAbsURL().toString() : '');
 
-				// TEASERSHOWN
-                fileWriter.write('\t');
+                // TEASERSHOWN
+                columns.push('');
 
-				// TEASERCLICKED
-                fileWriter.write('\t');
+                // TEASERCLICKED
+                columns.push('');
 
-				// DELIVERYDATE
+                // DELIVERYDATE
                 var shipment = productLineItem.getShipment();
+                var deliveryDateString = '';
                 if (shipment) {
                     var deliveryDate = shipment.getCreationDate();
-                    var deliveryDateString = StringUtils.formatCalendar(new Calendar(deliveryDate), 'yyyy-MM-dd hh:mm:ss');
-                    fileWriter.write(deliveryDateString);
+                    deliveryDateString = StringUtils.formatCalendar(new Calendar(deliveryDate), 'yyyy-MM-dd HH:mm:ss');
                 }
-                fileWriter.write('\t');
+                columns.push(deliveryDateString);
 
-				// NICKNAME
-                fileWriter.write('\t');
+                // NICKNAME
+                columns.push('');
 
-				// LOCALE
-                fileWriter.write(currentLocale);
+                // LOCALE
+                columns.push(TurnToHelper.replaceNull(currentLocale, ''));
 
-                fileWriter.write('\n');
+                fileWriter.write(columns.map(TurnToHelper.escapeTsvValue).join('\t') + '\n');
             }
         }
-        return;
     },
 
     /**
@@ -149,13 +137,9 @@ var OrderWriterHelper = {
                     product = product.getVariationModel().getMaster();
                 }
 
-                // ORDERID
-                fileWriter.write(order.getOrderNo());
-                fileWriter.write('\t');
-
-                // SKU
-                fileWriter.write(TurnToHelper.replaceNull(product.getID(), ''));
-                fileWriter.write('\n');
+                // ORDERID, SKU
+                fileWriter.write(TurnToHelper.escapeTsvValue(TurnToHelper.replaceNull(order.getOrderNo(), '')) + '\t' +
+                    TurnToHelper.escapeTsvValue(TurnToHelper.replaceNull(product.getID(), '')) + '\n');
             }
         }
     }
