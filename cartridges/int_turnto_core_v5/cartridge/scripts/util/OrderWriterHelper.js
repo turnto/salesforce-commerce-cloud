@@ -13,6 +13,24 @@ var StringUtils = require('dw/util/StringUtils');
 /* Script Modules */
 var TurnToHelper = require('*/cartridge/scripts/util/TurnToHelperUtil');
 
+/**
+ * Replaces tabs and line breaks with a space so a value cannot split a row in the line-oriented TSV feed.
+ * Unlike TurnToHelper.sanitizeStr, empty values stay empty and other whitespace is preserved.
+ * @param {*} value - column value
+ * @returns {string} - value safe to write as a single TSV field
+ */
+function toTsvField(value) {
+    return value == null ? '' : String(value).replace(/[\t\r\n]+/g, ' ');
+}
+
+/**
+ * @param {Array} columns - column values for one row
+ * @returns {string} - tab-delimited row terminated by a newline
+ */
+function toTsvRow(columns) {
+    return columns.map(toTsvField).join('\t') + '\n';
+}
+
 var OrderWriterHelper = {
     /**
 	 * @function
@@ -27,6 +45,9 @@ var OrderWriterHelper = {
 
         var useVariants = Site.getCurrent().getCustomPreferenceValue('turntoUseVariants') === true;
 
+        // Build every row for the order before writing so a failing line item cannot leave a partial order in the file
+        var rows = [];
+
         for (var i = 0; i < products.size(); i++) {
             var productLineItem = products[i];
             var product = productLineItem.getProduct();
@@ -35,7 +56,6 @@ var OrderWriterHelper = {
                     product = product.getVariationModel().getMaster();
                 }
 
-                // Build the full row before writing so a failure mid-row cannot leave a partial line in the file
                 var columns = [];
 
                 // ORDERID
@@ -112,8 +132,12 @@ var OrderWriterHelper = {
                 // LOCALE
                 columns.push(TurnToHelper.replaceNull(currentLocale, ''));
 
-                fileWriter.write(columns.map(TurnToHelper.escapeTsvValue).join('\t') + '\n');
+                rows.push(toTsvRow(columns));
             }
+        }
+
+        if (rows.length) {
+            fileWriter.write(rows.join(''));
         }
     },
 
@@ -129,6 +153,9 @@ var OrderWriterHelper = {
 
         var useVariants = Site.getCurrent().getCustomPreferenceValue('turntoUseVariants') === true;
 
+        // Build every row for the order before writing so a failing line item cannot leave a partial order in the file
+        var rows = [];
+
         for (var i = 0; i < products.size(); i++) {
             var productLineItem = products[i];
             var product = productLineItem.getProduct();
@@ -138,9 +165,12 @@ var OrderWriterHelper = {
                 }
 
                 // ORDERID, SKU
-                fileWriter.write(TurnToHelper.escapeTsvValue(TurnToHelper.replaceNull(order.getOrderNo(), '')) + '\t' +
-                    TurnToHelper.escapeTsvValue(TurnToHelper.replaceNull(product.getID(), '')) + '\n');
+                rows.push(toTsvRow([order.getOrderNo(), product.getID()]));
             }
+        }
+
+        if (rows.length) {
+            fileWriter.write(rows.join(''));
         }
     }
 };

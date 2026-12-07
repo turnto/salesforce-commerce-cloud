@@ -159,17 +159,44 @@ describe('int_turnto_core_v5/cartridge/scripts/util/OrderWriterHelper', function
         assert.equal(cols[16], 'en_US');
     });
 
-    it('escapes tabs, newlines, and quotes so values cannot shift columns', function () {
+    it('replaces tabs and line breaks in values with a space and leaves quotes untouched', function () {
         var writer = createStrictFileWriter();
         var order = createOrder({
-            items: [createProductLineItem({ name: 'Shoe\twith "tab"\nand newline' })]
+            items: [createProductLineItem({ name: '12" Pizza\tPan\r\nLarge' })]
         });
 
         orderWriterHelper.writeOrderData(order, writer, 'en_US');
 
         var output = writer.getOutput();
-        assert.include(output, '\t"Shoe\twith ""tab""\nand newline"\t');
-        assert.equal(output.split('\t').length, 18);
+        var lines = output.replace(/\n$/, '').split('\n');
+        assert.lengthOf(lines, 1);
+        var cols = lines[0].split('\t');
+        assert.lengthOf(cols, 17);
+        assert.equal(cols[3], '12" Pizza Pan Large');
+    });
+
+    it('writes nothing for an order when a later line item throws', function () {
+        var writer = createStrictFileWriter();
+        var failingItem = createProductLineItem({ id: 'SKU-456' });
+        failingItem.getAdjustedNetPrice = function () { throw new Error('price unavailable'); };
+        var order = createOrder({ items: [createProductLineItem(), failingItem] });
+
+        assert.throws(function () {
+            orderWriterHelper.writeOrderData(order, writer, 'en_US');
+        }, 'price unavailable');
+        assert.equal(writer.getOutput(), '');
+    });
+
+    it('writes one row per line item for a multi-item order', function () {
+        var writer = createStrictFileWriter();
+        var order = createOrder({ items: [createProductLineItem(), createProductLineItem({ id: 'SKU-456' })] });
+
+        orderWriterHelper.writeOrderData(order, writer, 'en_US');
+
+        var lines = writer.getOutput().replace(/\n$/, '').split('\n');
+        assert.lengthOf(lines, 2);
+        assert.equal(lines[0].split('\t')[9], 'SKU-123');
+        assert.equal(lines[1].split('\t')[9], 'SKU-456');
     });
 
     it('writes nothing for a line item that throws mid-row', function () {
@@ -188,5 +215,17 @@ describe('int_turnto_core_v5/cartridge/scripts/util/OrderWriterHelper', function
         orderWriterHelper.writeCancelledOrderData(createOrder({ orderNo: null }), writer);
 
         assert.equal(writer.getOutput(), '\tSKU-123\n');
+    });
+
+    it('writes nothing for a cancelled order when a later line item throws', function () {
+        var writer = createStrictFileWriter();
+        var failingItem = createProductLineItem();
+        failingItem.getProduct = function () { throw new Error('product lookup failed'); };
+        var order = createOrder({ items: [createProductLineItem(), failingItem] });
+
+        assert.throws(function () {
+            orderWriterHelper.writeCancelledOrderData(order, writer);
+        }, 'product lookup failed');
+        assert.equal(writer.getOutput(), '');
     });
 });
