@@ -30,7 +30,7 @@ var OrderWriterHelper = require('*/cartridge/scripts/util/OrderWriterHelper');
  */
 exports.Run = function () {
     var errors = [];
-    var failedLocales = [];
+    var exportedOrderCount = 0;
     var stepFailed = false;
     try {
         var args = arguments[0];
@@ -90,13 +90,13 @@ exports.Run = function () {
                         try {
                             // using the order writer helper, write the product data
                             OrderWriterHelper.writeCancelledOrderData(order, fileWriter);
+                            exportedOrderCount++;
                         } catch (e) {
                             errors.push(TurnToHelper.logJobError('Failed to write cancelled order ' + order.getOrderNo() + ' for locale "' + currentLocale + '"', e));
                         }
                     }
                 }
             } catch (e) {
-                failedLocales.push(currentLocale);
                 errors.push(TurnToHelper.logJobError('Failed to export cancelled orders for locale "' + currentLocale + '"', e));
             } finally {
                 TurnToHelper.closeQuietly(orders, 'Failed to close cancelled orders for locale "' + currentLocale + '"', errors);
@@ -104,7 +104,7 @@ exports.Run = function () {
             }
         });
 
-        if (failedLocales.length && failedLocales.length === allLocales.length) {
+        if (errors.length && exportedOrderCount === 0) {
             stepFailed = true;
         }
     } catch (exception) {
@@ -112,7 +112,7 @@ exports.Run = function () {
         errors.push(TurnToHelper.logJobError('An exception occurred while attempting to export cancelled orders', exception));
     }
 
-    // Files from locales that finished, or failed partway, are still uploaded; only fail the step when nothing could be exported
+    // Files from locales that finished, or failed partway, are still uploaded; only fail the step when errors left no orders exported
     if (stepFailed) {
         return new Status(Status.ERROR, 'ERROR', 'FAILED Export Cancelled Orders completed with ' + errors.length + ' error(s).' + TurnToHelper.summarizeJobErrors(errors));
     }

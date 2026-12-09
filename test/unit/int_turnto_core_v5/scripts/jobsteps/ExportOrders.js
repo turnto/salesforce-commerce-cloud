@@ -210,12 +210,45 @@ describe('int_turnto_core_v5/cartridge/scripts/jobsteps order exports', function
                 writers.forEach(function (writer) { assert.equal(writer.closeCount, 1); });
             });
 
+            it('returns ERROR when the only locale with orders fails and the other locales have no orders', function () {
+                ordersByLocale = { en_US: ['1', '2'], de_DE: [], fr_FR: [] };
+                searchErrorLocales = ['en_US'];
+
+                var status = loadJobStep(name).Run({ ExportFileName: 'orders' });
+
+                assert.equal(status.status, StatusMock.ERROR);
+                assert.equal(status.code, 'ERROR');
+                assert.include(status.message, 'en_US');
+                assert.lengthOf(writers, 0);
+            });
+
+            it('returns ERROR when every order fails to write', function () {
+                ordersByLocale = { en_US: ['1', '2'], fr_FR: [] };
+                failingOrderNos = ['1', '2'];
+
+                var status = loadJobStep(name).Run({ ExportFileName: 'orders' });
+
+                assert.equal(status.status, StatusMock.ERROR);
+                assert.equal(status.code, 'ERROR');
+                assert.include(status.message, 'completed with 2 error(s).');
+            });
+
+            it('returns OK when no locale has orders to export', function () {
+                ordersByLocale = { en_US: [], fr_FR: [] };
+
+                var status = loadJobStep(name).Run({ ExportFileName: 'orders' });
+
+                assert.equal(status.status, StatusMock.OK);
+                assert.equal(status.code, 'OK');
+                assert.lengthOf(writers, 0);
+            });
+
             it('caps the number of errors included in the status message', function () {
                 var orderNos = [];
                 for (var i = 1; i <= 25; i++) {
                     orderNos.push(String(i));
                 }
-                ordersByLocale = { en_US: orderNos };
+                ordersByLocale = { en_US: orderNos.concat(['good']) };
                 failingOrderNos = orderNos;
 
                 var status = loadJobStep(name).Run({ ExportFileName: 'orders' });

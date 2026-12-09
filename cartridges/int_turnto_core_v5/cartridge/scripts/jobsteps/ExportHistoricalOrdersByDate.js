@@ -29,7 +29,7 @@ var OrderWriterHelper = require('*/cartridge/scripts/util/OrderWriterHelper');
  */
 var run = function run() {
     var errors = [];
-    var failedLocales = [];
+    var exportedOrderCount = 0;
     var stepFailed = false;
     try {
         var args = arguments[0];
@@ -96,13 +96,13 @@ var run = function run() {
                         try {
                             // using the order writer helper, write the product data
                             OrderWriterHelper.writeOrderData(order, fileWriter, currentLocale);
+                            exportedOrderCount++;
                         } catch (e) {
                             errors.push(TurnToHelper.logJobError('Failed to write order ' + order.getOrderNo() + ' for locale "' + currentLocale + '"', e));
                         }
                     }
                 }
             } catch (e) {
-                failedLocales.push(currentLocale);
                 errors.push(TurnToHelper.logJobError('Failed to export orders by date for locale "' + currentLocale + '"', e));
             } finally {
                 TurnToHelper.closeQuietly(orders, 'Failed to close orders for locale "' + currentLocale + '"', errors);
@@ -110,7 +110,7 @@ var run = function run() {
             }
         });
 
-        if (failedLocales.length && failedLocales.length === Object.keys(allLocales).length) {
+        if (errors.length && exportedOrderCount === 0) {
             stepFailed = true;
         }
     } catch (exception) {
@@ -118,7 +118,7 @@ var run = function run() {
         errors.push(TurnToHelper.logJobError('An exception occurred while attempting to export the orders by date', exception));
     }
 
-    // Files from locales that finished, or failed partway, are still uploaded; only fail the step when nothing could be exported
+    // Files from locales that finished, or failed partway, are still uploaded; only fail the step when errors left no orders exported
     if (stepFailed) {
         return new Status(Status.ERROR, 'ERROR', 'FAILED Export Orders by Date completed with ' + errors.length + ' error(s).' + TurnToHelper.summarizeJobErrors(errors));
     }
