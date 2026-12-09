@@ -41,30 +41,29 @@ function computeJwtToken(payload, secretKey) {
 }
 
 /**
- * @description True when the value is a non-empty string after trimming whitespace
- * @param {*} value - value to check
- * @returns {boolean} - whether the value is a usable string
+ * @description Trims leading and trailing whitespace from a profile name
+ * @param {*} value - profile name, may be null
+ * @returns {string} - trimmed name, or an empty string when the value is not a string
  */
-function isNonEmptyString(value) {
-    return typeof value === 'string' && value.replace(/^\s+|\s+$/g, '') !== '';
+function trimName(value) {
+    return typeof value === 'string' ? value.replace(/^\s+|\s+$/g, '') : '';
 }
 
 /**
- * @description Nickname for TurnTo when first or last name is missing. Uses the remaining name, or "Customer" if both are empty.
- * @param {string} firstName - profile first name
- * @param {string} lastName - profile last name
+ * @description Nickname for TurnTo when first or last name is missing. TurnTo requires nicknames to be at least
+ * 5 characters, so the remaining name is used only when it meets that length; otherwise "Customer" is used.
+ * @param {string} firstName - trimmed profile first name
+ * @param {string} lastName - trimmed profile last name
  * @returns {string|null} - nickname, or null when both names are present
  */
 function getNickname(firstName, lastName) {
-    var hasFirstName = isNonEmptyString(firstName);
-    var hasLastName = isNonEmptyString(lastName);
-    if (hasFirstName && hasLastName) {
+    if (firstName && lastName) {
         return null;
     }
-    if (hasFirstName && firstName.length >= 5) {
+    if (firstName.length >= 5) {
         return firstName;
     }
-    if (hasLastName && lastName.length >= 5) {
+    if (lastName.length >= 5) {
         return lastName;
     }
     return 'Customer';
@@ -88,8 +87,8 @@ function getUserDataToken(currentCustomer) {
         currentCustomer.profile.customerNo &&
         turntoAuthKey
     ) {
-        var firstName = currentCustomer.profile.firstName;
-        var lastName = currentCustomer.profile.lastName;
+        var firstName = trimName(currentCustomer.profile.firstName);
+        var lastName = trimName(currentCustomer.profile.lastName);
         var data = {
             e: currentCustomer.profile.email,
             ua: currentCustomer.profile.customerNo,

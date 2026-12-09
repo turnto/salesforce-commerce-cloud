@@ -38,6 +38,7 @@ var OrderWriterHelper = {
 	 * @param {dw.order.Order} order - order
 	 * @param {dw.io.FileWriter} fileWriter - file writer
 	 * @param {string} currentLocale - The name of the localized
+	 * @returns {number} - number of product rows written; 0 when the order has no exportable line items
 	 */
     writeOrderData: function (order, fileWriter, currentLocale) {
         // Get all product line items for the order
@@ -139,6 +140,7 @@ var OrderWriterHelper = {
         if (rows.length) {
             fileWriter.write(rows.join(''));
         }
+        return rows.length;
     },
 
     /**
@@ -146,6 +148,7 @@ var OrderWriterHelper = {
      * @name writeCancelledOrderData
      * @param {dw.order.Order} order - order
      * @param {dw.io.FileWriter} fileWriter - file writer
+     * @returns {number} - number of product rows written; 0 when the order has no exportable line items
      */
     writeCancelledOrderData: function (order, fileWriter) {
         // Get all product line items for the order
@@ -172,6 +175,7 @@ var OrderWriterHelper = {
         if (rows.length) {
             fileWriter.write(rows.join(''));
         }
+        return rows.length;
     }
 };
 

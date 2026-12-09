@@ -30,7 +30,7 @@ var OrderWriterHelper = require('*/cartridge/scripts/util/OrderWriterHelper');
  */
 exports.Run = function () {
     var errors = [];
-    var exportedOrderCount = 0;
+    var exportedRowCount = 0;
     var stepFailed = false;
     try {
         var args = arguments[0];
@@ -64,6 +64,8 @@ exports.Run = function () {
         allLocales.forEach(function (currentLocale) {
             var fileWriter = null;
             var orders = null;
+            var orderExportFile = null;
+            var localeRowCount = 0;
             try {
                 var query = 'lastModified >= {0} AND customerLocaleID = {1} AND (status = {2} OR status = {3})';
                 orders = OrderMgr.searchOrders(query, 'creationDate asc', dateLimit.getTime(), currentLocale, Order.ORDER_STATUS_CANCELLED, Order.ORDER_STATUS_FAILED);
@@ -76,7 +78,7 @@ exports.Run = function () {
                     }
 
                     // Initialize a file writer for output
-                    var orderExportFile = new File(turntoDir.getFullPath() + File.SEPARATOR + exportFileName + '_' + currentLocale + '_' + Site.getCurrent().ID + '.txt');
+                    orderExportFile = new File(turntoDir.getFullPath() + File.SEPARATOR + exportFileName + '_' + currentLocale + '_' + Site.getCurrent().ID + '.txt');
 
                     fileWriter = new FileWriter(orderExportFile);
 
@@ -89,8 +91,9 @@ exports.Run = function () {
                         var order = orders.next();
                         try {
                             // using the order writer helper, write the product data
-                            OrderWriterHelper.writeCancelledOrderData(order, fileWriter);
-                            exportedOrderCount++;
+                            var rowsWritten = OrderWriterHelper.writeCancelledOrderData(order, fileWriter);
+                            exportedRowCount += rowsWritten;
+                            localeRowCount += rowsWritten;
                         } catch (e) {
                             errors.push(TurnToHelper.logJobError('Failed to write cancelled order ' + order.getOrderNo() + ' for locale "' + currentLocale + '"', e));
                         }
@@ -101,10 +104,11 @@ exports.Run = function () {
             } finally {
                 TurnToHelper.closeQuietly(orders, 'Failed to close cancelled orders for locale "' + currentLocale + '"', errors);
                 TurnToHelper.closeQuietly(fileWriter, 'Failed to close export file for locale "' + currentLocale + '"', errors);
+                TurnToHelper.removeEmptyExportFile(orderExportFile, localeRowCount, 'Failed to remove empty export file for locale "' + currentLocale + '"', errors);
             }
         });
 
-        if (errors.length && exportedOrderCount === 0) {
+        if (errors.length && exportedRowCount === 0) {
             stepFailed = true;
         }
     } catch (exception) {
@@ -112,7 +116,7 @@ exports.Run = function () {
         errors.push(TurnToHelper.logJobError('An exception occurred while attempting to export cancelled orders', exception));
     }
 
-    // Files from locales that finished, or failed partway, are still uploaded; only fail the step when errors left no orders exported
+    // Files from locales that finished, or failed partway, are still uploaded; only fail the step when errors left no rows exported
     if (stepFailed) {
         return new Status(Status.ERROR, 'ERROR', 'FAILED Export Cancelled Orders completed with ' + errors.length + ' error(s).' + TurnToHelper.summarizeJobErrors(errors));
     }

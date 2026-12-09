@@ -11,6 +11,8 @@ describe('int_turnto_core_v5/cartridge/scripts/jobsteps order exports', function
     var iterators;
     var loggedErrors;
     var failIteratorClose;
+    var removedFiles;
+    var noRowOrderNos;
 
     function StatusMock(status, code, message) {
         this.status = status;
@@ -30,6 +32,12 @@ describe('int_turnto_core_v5/cartridge/scripts/jobsteps order exports', function
     };
     FileMock.prototype.exists = function () { return true; };
     FileMock.prototype.getFullPath = function () { return this.path; };
+    FileMock.prototype.remove = function () {
+        var path = this.path;
+        var writer = writers.filter(function (w) { return w.file.path === path; })[0];
+        removedFiles.push({ path: path, writerClosed: !!writer && writer.closeCount > 0 });
+        return true;
+    };
 
     function FileWriterMock(file) {
         this.file = file;
@@ -65,7 +73,11 @@ describe('int_turnto_core_v5/cartridge/scripts/jobsteps order exports', function
         if (failingOrderNos.indexOf(order.getOrderNo()) !== -1) {
             throw new Error('bad order data');
         }
+        if (noRowOrderNos.indexOf(order.getOrderNo()) !== -1) {
+            return 0;
+        }
         fileWriter.writeLine(order.getOrderNo());
+        return 1;
     }
 
     function loadTurnToHelper() {
@@ -133,6 +145,8 @@ describe('int_turnto_core_v5/cartridge/scripts/jobsteps order exports', function
         iterators = [];
         loggedErrors = [];
         failIteratorClose = false;
+        removedFiles = [];
+        noRowOrderNos = [];
         global.empty = function (val) {
             return val === null || val === undefined || val === '';
         };
@@ -222,7 +236,7 @@ describe('int_turnto_core_v5/cartridge/scripts/jobsteps order exports', function
                 assert.lengthOf(writers, 0);
             });
 
-            it('returns ERROR when every order fails to write', function () {
+            it('returns ERROR and removes the header-only file when every order fails to write', function () {
                 ordersByLocale = { en_US: ['1', '2'], fr_FR: [] };
                 failingOrderNos = ['1', '2'];
 
@@ -231,6 +245,51 @@ describe('int_turnto_core_v5/cartridge/scripts/jobsteps order exports', function
                 assert.equal(status.status, StatusMock.ERROR);
                 assert.equal(status.code, 'ERROR');
                 assert.include(status.message, 'completed with 2 error(s).');
+                assert.lengthOf(removedFiles, 1);
+                assert.include(removedFiles[0].path, 'en_US');
+                assert.isTrue(removedFiles[0].writerClosed, 'file is removed only after its writer is closed');
+            });
+
+            it('removes only the empty locale file and keeps files that received orders', function () {
+                ordersByLocale = { en_US: ['1'], fr_FR: ['2'] };
+                failingOrderNos = ['1'];
+
+                var status = loadJobStep(name).Run({ ExportFileName: 'orders' });
+
+                assert.equal(status.status, StatusMock.OK);
+                assert.equal(status.code, 'COMPLETED_WITH_ERRORS');
+                assert.lengthOf(removedFiles, 1);
+                assert.include(removedFiles[0].path, 'en_US');
+            });
+
+            it('removes the file and returns OK when orders exist but none produce a row', function () {
+                ordersByLocale = { en_US: ['1', '2'] };
+                noRowOrderNos = ['1', '2'];
+
+                var status = loadJobStep(name).Run({ ExportFileName: 'orders' });
+
+                assert.equal(status.status, StatusMock.OK);
+                assert.equal(status.code, 'OK');
+                assert.lengthOf(removedFiles, 1);
+            });
+
+            it('returns ERROR when the only orders that did not fail produced no rows', function () {
+                ordersByLocale = { en_US: ['1', '2'] };
+                failingOrderNos = ['1'];
+                noRowOrderNos = ['2'];
+
+                var status = loadJobStep(name).Run({ ExportFileName: 'orders' });
+
+                assert.equal(status.status, StatusMock.ERROR);
+                assert.lengthOf(removedFiles, 1);
+            });
+
+            it('does not remove files when every order is written', function () {
+                ordersByLocale = { en_US: ['1', '2'], fr_FR: ['3'] };
+
+                loadJobStep(name).Run({ ExportFileName: 'orders' });
+
+                assert.lengthOf(removedFiles, 0);
             });
 
             it('returns OK when no locale has orders to export', function () {

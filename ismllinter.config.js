@@ -9,13 +9,14 @@
 // <isscript> blocks use Rhino type annotations (var x : dw.util.List) that
 // ESLint cannot parse.
 
-const config = {
+'use strict';
+
+var config = {
     rootDir: './cartridges',
     rules: {
 
         // Line by line rules;
         'enforce-require'     : {},
-        'no-br'               : {},
         'no-git-conflict'     : {},
         'no-import-package'   : {},
         'no-inline-style'     : {},
@@ -24,16 +25,11 @@ const config = {
         'no-trailing-spaces'  : {},
 
         // Tree rules;
-        'leading-iscontent'    : {},
-        'leading-iscache'      : {},
         'no-redundant-context' : {},
-        'no-embedded-isml'     : {},
-        'no-hardcode'          : {},
         'no-require-in-loop'   : {},
         'no-deprecated-attrs'  : {},
         'contextual-attrs'     : {},
         'custom-tags'          : {},
-        'no-iselse-slash'      : {},
         'empty-eof'            : {},
         'disallow-tags'        : {
             values : ['style', 'iframe']

@@ -191,12 +191,24 @@ describe('int_turnto_core_v5/cartridge/scripts/util/OrderWriterHelper', function
         var writer = createStrictFileWriter();
         var order = createOrder({ items: [createProductLineItem(), createProductLineItem({ id: 'SKU-456' })] });
 
-        orderWriterHelper.writeOrderData(order, writer, 'en_US');
+        var rowsWritten = orderWriterHelper.writeOrderData(order, writer, 'en_US');
 
         var lines = writer.getOutput().replace(/\n$/, '').split('\n');
+        assert.equal(rowsWritten, 2);
         assert.lengthOf(lines, 2);
         assert.equal(lines[0].split('\t')[9], 'SKU-123');
         assert.equal(lines[1].split('\t')[9], 'SKU-456');
+    });
+
+    it('returns 0 and writes nothing when no line item has a product', function () {
+        var writer = createStrictFileWriter();
+        var item = createProductLineItem();
+        item.getProduct = function () { return null; };
+        var order = createOrder({ items: [item] });
+
+        assert.equal(orderWriterHelper.writeOrderData(order, writer, 'en_US'), 0);
+        assert.equal(orderWriterHelper.writeCancelledOrderData(order, writer), 0);
+        assert.equal(writer.getOutput(), '');
     });
 
     it('writes nothing for a line item that throws mid-row', function () {

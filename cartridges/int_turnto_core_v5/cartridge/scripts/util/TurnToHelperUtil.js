@@ -312,6 +312,28 @@ var TurnToHelper = {
     },
 
     /**
+     * @name removeEmptyExportFile
+     * @desc deletes an export file that received no data rows so a header-only feed is never left behind for a later upload;
+     *       call after the file writer is closed
+     * @param {dw.io.File} exportFile - export file, may be null when no file was created
+     * @param {number} rowCount - number of data rows written to the file
+     * @param {string} context - description used in the error message
+     * @param {string[]} errors - array that receives the formatted error on failure
+     */
+    removeEmptyExportFile: function (exportFile, rowCount, context, errors) {
+        if (exportFile == null || rowCount > 0) {
+            return;
+        }
+        try {
+            if (exportFile.exists() && !exportFile.remove()) {
+                errors.push(TurnToHelper.logJobError(context, 'File.remove() returned false for ' + exportFile.getFullPath()));
+            }
+        } catch (e) {
+            errors.push(TurnToHelper.logJobError(context, e));
+        }
+    },
+
+    /**
 	 * @name getTurnToStarClass
 	 * @desc returns the turnto star class
 	 * @param {string} presentationID -

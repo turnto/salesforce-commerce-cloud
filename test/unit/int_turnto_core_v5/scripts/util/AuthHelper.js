@@ -105,6 +105,23 @@ describe('int_turnto_core_v5/cartridge/scripts/util/AuthHelper', function () {
             assert.equal(payload.nn, 'Customer');
         });
 
+        it('trims whitespace before checking nickname length and before sending names', function () {
+            var authHelper = loadAuthHelper({ turntoAuthKey: AUTH_KEY });
+            var paddedShortName = createCustomer();
+            paddedShortName.profile.firstName = '  Ann  ';
+            paddedShortName.profile.lastName = '';
+            var paddedFullName = createCustomer();
+            paddedFullName.profile.firstName = ' Jane ';
+            paddedFullName.profile.lastName = 'Doe  ';
+
+            var shortPayload = decodePayload(authHelper.getUserDataToken(paddedShortName));
+            var fullPayload = decodePayload(authHelper.getUserDataToken(paddedFullName));
+
+            assert.equal(shortPayload.nn, 'Customer');
+            assert.equal(fullPayload.fn, 'Jane');
+            assert.equal(fullPayload.ln, 'Doe');
+        });
+
         it('uses Customer as the nickname when first and last name are empty', function () {
             var authHelper = loadAuthHelper({ turntoAuthKey: AUTH_KEY });
             var customer = createCustomer();
