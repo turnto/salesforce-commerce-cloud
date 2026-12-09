@@ -73,6 +73,51 @@ describe('int_turnto_core_v5/cartridge/scripts/util/AuthHelper', function () {
             assert.notProperty(payload, 'nn');
         });
 
+        it('sends only a nickname from the remaining name when first or last name is empty', function () {
+            var authHelper = loadAuthHelper({ turntoAuthKey: AUTH_KEY });
+            var missingLast = createCustomer();
+            missingLast.profile.firstName = 'Sarah';
+            missingLast.profile.lastName = '';
+            var missingFirst = createCustomer();
+            missingFirst.profile.firstName = null;
+            missingFirst.profile.lastName = 'Miller';
+
+            var payloadMissingLast = decodePayload(authHelper.getUserDataToken(missingLast));
+            var payloadMissingFirst = decodePayload(authHelper.getUserDataToken(missingFirst));
+
+            assert.notProperty(payloadMissingLast, 'fn');
+            assert.notProperty(payloadMissingLast, 'ln');
+            assert.equal(payloadMissingLast.nn, 'Sarah');
+            assert.notProperty(payloadMissingFirst, 'fn');
+            assert.notProperty(payloadMissingFirst, 'ln');
+            assert.equal(payloadMissingFirst.nn, 'Miller');
+        });
+
+        it('uses Customer as the nickname when the remaining name is shorter than 5 characters', function () {
+            var authHelper = loadAuthHelper({ turntoAuthKey: AUTH_KEY });
+            var customer = createCustomer();
+            customer.profile.lastName = '';
+
+            var payload = decodePayload(authHelper.getUserDataToken(customer));
+
+            assert.notProperty(payload, 'fn');
+            assert.notProperty(payload, 'ln');
+            assert.equal(payload.nn, 'Customer');
+        });
+
+        it('uses Customer as the nickname when first and last name are empty', function () {
+            var authHelper = loadAuthHelper({ turntoAuthKey: AUTH_KEY });
+            var customer = createCustomer();
+            customer.profile.firstName = '   ';
+            customer.profile.lastName = null;
+
+            var payload = decodePayload(authHelper.getUserDataToken(customer));
+
+            assert.notProperty(payload, 'fn');
+            assert.notProperty(payload, 'ln');
+            assert.equal(payload.nn, 'Customer');
+        });
+
         it('signs the token with the site auth key using HS256', function () {
             var authHelper = loadAuthHelper({ turntoAuthKey: AUTH_KEY });
 

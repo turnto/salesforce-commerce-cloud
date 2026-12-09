@@ -176,6 +176,10 @@
 						{
 							"@code": "NO_FILE_FOUND",
 							"description": "Used when no file could be found in the source directory."
+						},
+						{
+							"@code": "COMPLETED_WITH_ERRORS",
+							"description": "Used when export files were written but one or more orders or locales failed."
 						}
 					]
 				}
@@ -217,6 +221,10 @@
 						{
 							"@code": "NO_FILE_FOUND",
 							"description": "Used when no file could be found in the source directory."
+						},
+						{
+							"@code": "COMPLETED_WITH_ERRORS",
+							"description": "Used when export files were written but one or more orders or locales failed."
 						}
 					]
 				}
@@ -256,6 +264,10 @@
 						{
 							"@code": "NO_FILE_FOUND",
 							"description": "Used when no file could be found in the source directory."
+						},
+						{
+							"@code": "COMPLETED_WITH_ERRORS",
+							"description": "Used when export files were written but one or more orders or locales failed."
 						}
 					]
 				}

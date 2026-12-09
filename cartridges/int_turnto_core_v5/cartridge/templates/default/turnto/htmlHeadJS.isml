@@ -12,12 +12,12 @@
 <isif condition="${pageID === 'pdp-page'}">
     <isif condition="${Resource.msg('turnTo.isSFRA','turnTo','false') === 'true'}">
         <isset name="productId" value="${product.id}" scope="page" />
-    <iselse>
+    <iselse/>
         <isset name="productId" value="${pdict.Product.ID}" scope="page" />
     </isif>
     <isset name="product_sku" value="${TurnToHelper.getProductSku(productId)}" scope="page"/>
     <script type="text/javascript">var turnToProductSku = '<isprint value="${product_sku}" encoding="jsonvalue"/>'</script>
-<iselse>
+<iselse/>
     <isset name="product_sku" value="" scope="page"/>
     <script type="text/javascript">var turnToProductSku = '<isprint value="${product_sku}" encoding="jsonvalue"/>'</script>
 </isif>

@@ -64,9 +64,7 @@ function parseRating(rawText) {
  * @returns {dw.system.Status} The exit status for the job step
  */
 var run = function run() {
-    var xmlStreamReader = null;
-    var fileReader = null;
-    var error = false;
+    var errors = [];
     var missingFileLocales = [];
 
     try {
@@ -97,6 +95,9 @@ var run = function run() {
         // loop through all allowed locales per site
         TurnToHelper.getAllowedLocales().forEach(function (currentLocale) {
             var importfile = null;
+            var fileReader = null;
+            var xmlStreamReader = null;
+            var localeFailed = false;
             try {
                 importfile = new File(File.IMPEX + File.SEPARATOR + 'TurnTo' + File.SEPARATOR + currentLocale + File.SEPARATOR + importFileName); // "turnto-skuaveragerating.xml");
 
@@ -112,18 +113,14 @@ var run = function run() {
                         if (element === XMLStreamConstants.START_ELEMENT) {
                             var localElementName = xmlStreamReader.getLocalName();
                             if (localElementName === 'product') {
-                                var product = null;
-                                var sku;
+                                var sku = null;
                                 try {
                                     var productNode = xmlStreamReader.readXMLObject();
                                     sku = String(productNode.attribute('sku')).trim();
                                     if (!sku) {
-                                        error = true;
-                                        if (logging) {
-                                            Logger.error('ERROR missing sku attribute on <product> element');
-                                        }
+                                        errors.push(TurnToHelper.logJobError('Skipped <product> element for locale "' + currentLocale + '"', 'missing sku attribute'));
                                     } else {
-                                        product = ProductMgr.getProduct(sku);
+                                        var product = ProductMgr.getProduct(sku);
                                         if (product != null) {
                                             if (logging) {
                                                 Logger.info('INFO product is found, product id = {0}', product.ID);
@@ -139,15 +136,9 @@ var run = function run() {
                                             var rating = parseRating(ratingText);
 
                                             if (rating === null) {
-                                                error = true;
-                                                if (logging) {
-                                                    Logger.error('ERROR invalid rating for product sku={0}. Raw text: {1}', sku, ratingText);
-                                                }
+                                                errors.push(TurnToHelper.logJobError('Skipped product sku=' + sku + ' for locale "' + currentLocale + '"', 'invalid rating "' + ratingText + '"'));
                                             } else if (!reviewCount.valid || !relatedReviewCount.valid || !commentCount.valid) {
-                                                error = true;
-                                                if (logging) {
-                                                    Logger.error('ERROR invalid review counts for product sku={0}. review_count={1}, related_review_count={2}, comment_count={3}', sku, rawReviewCount, rawRelatedReviewCount, rawCommentCount);
-                                                }
+                                                errors.push(TurnToHelper.logJobError('Skipped product sku=' + sku + ' for locale "' + currentLocale + '"', 'invalid review counts review_count=' + rawReviewCount + ', related_review_count=' + rawRelatedReviewCount + ', comment_count=' + rawCommentCount));
                                             } else {
                                                 if (logging) {
                                                     Logger.info('INFO setting rating {0} for sku {1}', rating, sku);
@@ -169,26 +160,17 @@ var run = function run() {
                                                     Transaction.commit();
                                                 } catch (t) {
                                                     Transaction.rollback();
-                                                    error = true;
-                                                    if (logging) {
-                                                        Logger.error('ERROR updating product sku={0} failed due to {1}', sku, t.message);
-                                                    }
+                                                    errors.push(TurnToHelper.logJobError('Failed to update product sku=' + sku + ' for locale "' + currentLocale + '"', t));
                                                 }
                                             }
                                         } else if (productNotFoundStatus === 'ERROR') {
-                                            error = true;
-                                            if (logging) {
-                                                Logger.error('ERROR product is NULL, product id = {0}', sku);
-                                            }
+                                            errors.push(TurnToHelper.logJobError('Skipped product sku=' + sku + ' for locale "' + currentLocale + '"', 'product not found'));
                                         } else if (logging) {
                                             Logger.info('INFO product is NULL, product id = {0}', sku);
                                         }
                                     }
                                 } catch (e) {
-                                    error = true;
-                                    if (logging) {
-                                        Logger.error('Product SKU {0} failed to update due to {1}', (product && product.ID) ? product.ID : (sku || 'UNKNOWN'), e.message);
-                                    }
+                                    errors.push(TurnToHelper.logJobError('Failed to update product sku=' + (sku || 'UNKNOWN') + ' for locale "' + currentLocale + '"', e));
                                 }
                             }
                         }
@@ -197,17 +179,14 @@ var run = function run() {
                     Logger.error('FAILED: File not found. File Name: {0} for Locale: {1}', importfile.fullPath, currentLocale);
                     missingFileLocales.push(currentLocale);
                 }
+            } catch (e) {
+                localeFailed = true;
+                errors.push(TurnToHelper.logJobError('Failed to import average ratings for locale "' + currentLocale + '", the import file was left in place and not archived', e));
             } finally {
-                if (xmlStreamReader != null) {
-                    xmlStreamReader.close();
-                    xmlStreamReader = null;
-                }
-                if (fileReader != null) {
-                    fileReader.close();
-                    fileReader = null;
-                }
+                TurnToHelper.closeQuietly(xmlStreamReader, 'Failed to close XML reader for locale "' + currentLocale + '"', errors);
+                TurnToHelper.closeQuietly(fileReader, 'Failed to close import file for locale "' + currentLocale + '"', errors);
                 // Archive file per locale to avoid collisions across locales
-                if (importfile && importfile.exists()) {
+                if (!localeFailed && importfile && importfile.exists()) {
                     var localeArchiveDir = new File(archiveFile.fullPath + File.SEPARATOR + currentLocale);
                     if (!localeArchiveDir.exists()) {
                         localeArchiveDir.mkdirs();
@@ -218,15 +197,7 @@ var run = function run() {
             }
         });
     } catch (exception) {
-        return new Status(Status.ERROR, 'ERROR', 'FAILED An exception occurred while attempting to import average ratings. Error message: ' + exception.message);
-    } finally {
-        // check all readers are closed in case catch block is hit
-        if (xmlStreamReader != null) {
-            xmlStreamReader.close();
-        }
-        if (fileReader != null) {
-            fileReader.close();
-        }
+        errors.push(TurnToHelper.logJobError('An exception occurred while attempting to import average ratings', exception));
     }
 
     // A missing locale file is reported but does not fail the step, since not every locale is guaranteed to receive a feed
@@ -234,8 +205,8 @@ var run = function run() {
         ? ' No import file found for locale(s): ' + missingFileLocales.join(', ') + '.'
         : '';
 
-    return (error)
-        ? new Status(Status.ERROR, 'ERROR', 'FAILED An exception occurred while attempting to import ONE or MORE average ratings, please see prior error messages for details of individual product update errors.' + missingFileNote)
+    return (errors.length)
+        ? new Status(Status.ERROR, 'ERROR', 'FAILED Import Average Ratings completed with ' + errors.length + ' error(s).' + TurnToHelper.summarizeJobErrors(errors) + missingFileNote)
         : new Status(Status.OK, 'OK', 'Import Average Ratings was successful.' + missingFileNote);
 };
 

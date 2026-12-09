@@ -157,30 +157,45 @@ describe('int_turnto_core_v5/cartridge/scripts/jobsteps order exports', function
                 iterators.forEach(function (iterator) { assert.equal(iterator.closeCount, 1); });
             });
 
-            it('continues past a failing order, writes the rest, and returns ERROR naming the order', function () {
+            it('continues past a failing order, writes the rest, and returns OK with COMPLETED_WITH_ERRORS naming the order', function () {
                 ordersByLocale = { en_US: ['1', '2', '3'] };
                 failingOrderNos = ['2'];
 
                 var status = loadJobStep(name).Run({ ExportFileName: 'orders' });
 
-                assert.equal(status.status, StatusMock.ERROR);
+                assert.equal(status.status, StatusMock.OK);
+                assert.equal(status.code, 'COMPLETED_WITH_ERRORS');
+                assert.include(status.message, 'completed with 1 error(s).');
                 assert.include(status.message, 'order 2');
                 assert.deepEqual(writers[0].lines.slice(1), ['1', '3']);
                 assert.equal(writers[0].closeCount, 1);
                 assert.lengthOf(loggedErrors, 1);
             });
 
-            it('continues to the next locale when one locale fails, without closing another locale\'s writer', function () {
+            it('continues to the next locale when one locale fails and returns OK with COMPLETED_WITH_ERRORS', function () {
                 ordersByLocale = { en_US: ['1'], de_DE: [], fr_FR: ['3'] };
                 searchErrorLocales = ['de_DE'];
 
                 var status = loadJobStep(name).Run({ ExportFileName: 'orders' });
 
-                assert.equal(status.status, StatusMock.ERROR);
+                assert.equal(status.status, StatusMock.OK);
+                assert.equal(status.code, 'COMPLETED_WITH_ERRORS');
                 assert.include(status.message, 'de_DE');
                 assert.lengthOf(writers, 2);
                 writers.forEach(function (writer) { assert.equal(writer.closeCount, 1); });
                 iterators.forEach(function (iterator) { assert.equal(iterator.closeCount, 1); });
+            });
+
+            it('returns ERROR when every locale fails', function () {
+                ordersByLocale = { en_US: ['1'], fr_FR: ['2'] };
+                searchErrorLocales = ['en_US', 'fr_FR'];
+
+                var status = loadJobStep(name).Run({ ExportFileName: 'orders' });
+
+                assert.equal(status.status, StatusMock.ERROR);
+                assert.equal(status.code, 'ERROR');
+                assert.include(status.message, 'completed with 2 error(s).');
+                assert.lengthOf(writers, 0);
             });
 
             it('still closes the file writer when closing the order iterator throws', function () {
@@ -189,7 +204,8 @@ describe('int_turnto_core_v5/cartridge/scripts/jobsteps order exports', function
 
                 var status = loadJobStep(name).Run({ ExportFileName: 'orders' });
 
-                assert.equal(status.status, StatusMock.ERROR);
+                assert.equal(status.status, StatusMock.OK);
+                assert.equal(status.code, 'COMPLETED_WITH_ERRORS');
                 assert.lengthOf(writers, 2);
                 writers.forEach(function (writer) { assert.equal(writer.closeCount, 1); });
             });
@@ -204,7 +220,8 @@ describe('int_turnto_core_v5/cartridge/scripts/jobsteps order exports', function
 
                 var status = loadJobStep(name).Run({ ExportFileName: 'orders' });
 
-                assert.equal(status.status, StatusMock.ERROR);
+                assert.equal(status.status, StatusMock.OK);
+                assert.equal(status.code, 'COMPLETED_WITH_ERRORS');
                 assert.include(status.message, 'completed with 25 error(s).');
                 assert.include(status.message, 'and 15 more error(s)');
                 assert.notInclude(status.message, 'order 11 ');

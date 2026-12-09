@@ -30,6 +30,8 @@ var OrderWriterHelper = require('*/cartridge/scripts/util/OrderWriterHelper');
  */
 exports.Run = function () {
     var errors = [];
+    var failedLocales = [];
+    var stepFailed = false;
     try {
         var args = arguments[0];
 
@@ -58,7 +60,8 @@ exports.Run = function () {
         dateLimit.add(Calendar.DAY_OF_YEAR, cancelledOrderDays * -1);
 
         // loop through all allowed locales per site
-        TurnToHelper.getAllowedLocales().forEach(function (currentLocale) {
+        var allLocales = TurnToHelper.getAllowedLocales();
+        allLocales.forEach(function (currentLocale) {
             var fileWriter = null;
             var orders = null;
             try {
@@ -93,18 +96,28 @@ exports.Run = function () {
                     }
                 }
             } catch (e) {
+                failedLocales.push(currentLocale);
                 errors.push(TurnToHelper.logJobError('Failed to export cancelled orders for locale "' + currentLocale + '"', e));
             } finally {
                 TurnToHelper.closeQuietly(orders, 'Failed to close cancelled orders for locale "' + currentLocale + '"', errors);
                 TurnToHelper.closeQuietly(fileWriter, 'Failed to close export file for locale "' + currentLocale + '"', errors);
             }
         });
+
+        if (failedLocales.length && failedLocales.length === allLocales.length) {
+            stepFailed = true;
+        }
     } catch (exception) {
+        stepFailed = true;
         errors.push(TurnToHelper.logJobError('An exception occurred while attempting to export cancelled orders', exception));
     }
 
-    if (errors.length) {
+    // Files from locales that finished, or failed partway, are still uploaded; only fail the step when nothing could be exported
+    if (stepFailed) {
         return new Status(Status.ERROR, 'ERROR', 'FAILED Export Cancelled Orders completed with ' + errors.length + ' error(s).' + TurnToHelper.summarizeJobErrors(errors));
+    }
+    if (errors.length) {
+        return new Status(Status.OK, 'COMPLETED_WITH_ERRORS', 'Export Cancelled Orders completed with ' + errors.length + ' error(s).' + TurnToHelper.summarizeJobErrors(errors));
     }
     return new Status(Status.OK, 'OK', 'Export Cancelled Orders was successful.');
 };

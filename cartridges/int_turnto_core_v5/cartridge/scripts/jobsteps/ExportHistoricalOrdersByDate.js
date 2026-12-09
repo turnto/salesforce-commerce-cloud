@@ -29,6 +29,8 @@ var OrderWriterHelper = require('*/cartridge/scripts/util/OrderWriterHelper');
  */
 var run = function run() {
     var errors = [];
+    var failedLocales = [];
+    var stepFailed = false;
     try {
         var args = arguments[0];
 
@@ -100,18 +102,28 @@ var run = function run() {
                     }
                 }
             } catch (e) {
+                failedLocales.push(currentLocale);
                 errors.push(TurnToHelper.logJobError('Failed to export orders by date for locale "' + currentLocale + '"', e));
             } finally {
                 TurnToHelper.closeQuietly(orders, 'Failed to close orders for locale "' + currentLocale + '"', errors);
                 TurnToHelper.closeQuietly(fileWriter, 'Failed to close export file for locale "' + currentLocale + '"', errors);
             }
         });
+
+        if (failedLocales.length && failedLocales.length === Object.keys(allLocales).length) {
+            stepFailed = true;
+        }
     } catch (exception) {
+        stepFailed = true;
         errors.push(TurnToHelper.logJobError('An exception occurred while attempting to export the orders by date', exception));
     }
 
-    if (errors.length) {
+    // Files from locales that finished, or failed partway, are still uploaded; only fail the step when nothing could be exported
+    if (stepFailed) {
         return new Status(Status.ERROR, 'ERROR', 'FAILED Export Orders by Date completed with ' + errors.length + ' error(s).' + TurnToHelper.summarizeJobErrors(errors));
+    }
+    if (errors.length) {
+        return new Status(Status.OK, 'COMPLETED_WITH_ERRORS', 'Export Orders by Date completed with ' + errors.length + ' error(s).' + TurnToHelper.summarizeJobErrors(errors));
     }
     return new Status(Status.OK, 'OK', 'Export Orders by Date was successful.');
 };

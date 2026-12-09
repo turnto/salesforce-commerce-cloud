@@ -30,6 +30,8 @@ describe('int_turnto_core_v5/cartridge/scripts/jobsteps/ImportAverageRatings', f
     var readerCloseCount;
     var xmlCloseCount;
     var createdDirs;
+    var failingLocales;
+    var loggedJobErrors;
 
     function StatusMock(status, code, message) {
         this.status = status;
@@ -38,6 +40,24 @@ describe('int_turnto_core_v5/cartridge/scripts/jobsteps/ImportAverageRatings', f
     }
     StatusMock.OK = 0;
     StatusMock.ERROR = 1;
+
+    function loadTurnToHelper() {
+        var helper = proxyquire('../../../../../cartridges/int_turnto_core_v5/cartridge/scripts/util/TurnToHelperUtil', {
+            'dw/system/Site': {},
+            'dw/catalog/ProductMgr': {},
+            'dw/util/HashMap': function () {},
+            'dw/system/Logger': {
+                getLogger: function () {
+                    return {
+                        error: function (pattern, message) { loggedJobErrors.push(message); }
+                    };
+                }
+            },
+            'dw/web/URLUtils': {}
+        });
+        helper.getAllowedLocales = function () { return allowedLocales; };
+        return helper;
+    }
 
     function loadJobStep() {
         var currentLocale = null;
@@ -78,6 +98,9 @@ describe('int_turnto_core_v5/cartridge/scripts/jobsteps/ImportAverageRatings', f
             this.closed = false;
         }
         XMLStreamReaderMock.prototype.hasNext = function () {
+            if (failingLocales.indexOf(currentLocale) !== -1) {
+                throw new Error('malformed XML');
+            }
             return this.index < this.nodes.length;
         };
         XMLStreamReaderMock.prototype.next = function () {
@@ -118,11 +141,7 @@ describe('int_turnto_core_v5/cartridge/scripts/jobsteps/ImportAverageRatings', f
             'dw/system/Logger': loggerMock,
             'dw/system/Transaction': transactionMock,
             'dw/system/Status': StatusMock,
-            '*/cartridge/scripts/util/TurnToHelperUtil': {
-                getAllowedLocales: function () {
-                    return allowedLocales;
-                }
-            }
+            '*/cartridge/scripts/util/TurnToHelperUtil': loadTurnToHelper()
         });
     }
 
@@ -133,6 +152,8 @@ describe('int_turnto_core_v5/cartridge/scripts/jobsteps/ImportAverageRatings', f
         allowedLocales = ['en_US'];
         archivedTargets = [];
         createdDirs = [];
+        failingLocales = [];
+        loggedJobErrors = [];
         readerCloseCount = 0;
         xmlCloseCount = 0;
         loggerMock = {
@@ -261,5 +282,46 @@ describe('int_turnto_core_v5/cartridge/scripts/jobsteps/ImportAverageRatings', f
         assert.equal(status.status, StatusMock.OK);
         assert.include(status.message, 'No import file found for locale(s): fr_FR.');
         assert.notInclude(status.message, 'en_US');
+    });
+
+    it('always logs product errors and lists them in the status message when logging is disabled', function () {
+        productsBySku['SKU-1'] = { ID: 'SKU-1', custom: {} };
+        nodesByLocale.en_US = [
+            createXmlNode({ sku: 'SKU-1', review_count: '1' }, 'bad'),
+            createXmlNode({ sku: 'MISSING', review_count: '1' }, '4.0')
+        ];
+
+        var jobStep = loadJobStep();
+        var status = jobStep.Run({ ImportFileName: 'ratings.xml', ProductNotFoundStatus: 'ERROR', isLoggingEnable: false });
+
+        assert.equal(status.status, StatusMock.ERROR);
+        assert.lengthOf(loggedJobErrors, 2);
+        assert.include(status.message, 'completed with 2 error(s).');
+        assert.include(status.message, 'sku=SKU-1');
+        assert.include(status.message, 'sku=MISSING');
+        assert.isTrue(loggerMock.info.notCalled);
+    });
+
+    it('continues to the next locale when a file fails to parse and leaves the failed file unarchived', function () {
+        allowedLocales = ['de_DE', 'en_US'];
+        existingFiles = ['/impex/TurnTo/Archive', '/impex/TurnTo/de_DE/ratings.xml', '/impex/TurnTo/en_US/ratings.xml'];
+        failingLocales = ['de_DE'];
+        productsBySku['SKU-1'] = { ID: 'SKU-1', custom: {} };
+        nodesByLocale.en_US = [
+            createXmlNode({ sku: 'SKU-1', review_count: '2' }, '3.8')
+        ];
+
+        var jobStep = loadJobStep();
+        var status = jobStep.Run({ ImportFileName: 'ratings.xml', isLoggingEnable: false });
+
+        assert.equal(status.status, StatusMock.ERROR);
+        assert.include(status.message, 'de_DE');
+        assert.include(status.message, 'malformed XML');
+        assert.equal(productsBySku['SKU-1'].custom.turntoAverageRating, 3.8);
+        assert.equal(readerCloseCount, 2);
+        assert.equal(xmlCloseCount, 2);
+        assert.deepEqual(archivedTargets, [
+            { from: '/impex/TurnTo/en_US/ratings.xml', to: '/impex/TurnTo/Archive/en_US/ratings.xml' }
+        ]);
     });
 });

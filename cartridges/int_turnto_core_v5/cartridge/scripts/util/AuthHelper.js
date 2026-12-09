@@ -41,6 +41,36 @@ function computeJwtToken(payload, secretKey) {
 }
 
 /**
+ * @description True when the value is a non-empty string after trimming whitespace
+ * @param {*} value - value to check
+ * @returns {boolean} - whether the value is a usable string
+ */
+function isNonEmptyString(value) {
+    return typeof value === 'string' && value.replace(/^\s+|\s+$/g, '') !== '';
+}
+
+/**
+ * @description Nickname for TurnTo when first or last name is missing. Uses the remaining name, or "Customer" if both are empty.
+ * @param {string} firstName - profile first name
+ * @param {string} lastName - profile last name
+ * @returns {string|null} - nickname, or null when both names are present
+ */
+function getNickname(firstName, lastName) {
+    var hasFirstName = isNonEmptyString(firstName);
+    var hasLastName = isNonEmptyString(lastName);
+    if (hasFirstName && hasLastName) {
+        return null;
+    }
+    if (hasFirstName && firstName.length >= 5) {
+        return firstName;
+    }
+    if (hasLastName && lastName.length >= 5) {
+        return lastName;
+    }
+    return 'Customer';
+}
+
+/**
  * Get TurnTo UserData JWT token
  * @description Create TurnTo JWT token
  * @param {dw.customer.Customer} currentCustomer - customer object
@@ -58,14 +88,21 @@ function getUserDataToken(currentCustomer) {
         currentCustomer.profile.customerNo &&
         turntoAuthKey
     ) {
+        var firstName = currentCustomer.profile.firstName;
+        var lastName = currentCustomer.profile.lastName;
         var data = {
-            fn: currentCustomer.profile.firstName,
-            ln: currentCustomer.profile.lastName,
             e: currentCustomer.profile.email,
             ua: currentCustomer.profile.customerNo,
             iss: 'TurnTo',
             exp: Math.floor((Date.now() / 1000) + 86400)
         };
+        var nickname = getNickname(firstName, lastName);
+        if (nickname) {
+            data.nn = nickname;
+        } else {
+            data.fn = firstName;
+            data.ln = lastName;
+        }
         jwt = computeJwtToken(data, turntoAuthKey);
     }
     return jwt;
