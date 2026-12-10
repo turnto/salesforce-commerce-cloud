@@ -63,9 +63,6 @@ function getNickname(firstName, lastName) {
     if (firstName.length >= 5) {
         return firstName;
     }
-    if (lastName.length >= 5) {
-        return lastName;
-    }
     return 'Customer';
 }
 
