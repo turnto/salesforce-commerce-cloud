@@ -4,9 +4,13 @@
 var Mac = require('dw/crypto/Mac');
 var Encoding = require('dw/crypto/Encoding');
 var Bytes = require('dw/util/Bytes');
+var Resource = require('dw/web/Resource');
 
 /* Script Includes */
 var turnToHelper = require('*/cartridge/scripts/util/TurnToHelperUtil');
+
+var MIN_NICKNAME_LENGTH = 5;
+var DEFAULT_NICKNAME = 'A shopper';
 
 /**
  * @description Encodes a string into URL Base64 safe
@@ -50,8 +54,18 @@ function trimName(value) {
 }
 
 /**
+ * @description Default nickname from the turnTo resource bundle, so storefronts can override or localize it.
+ * Falls back to DEFAULT_NICKNAME when the configured value is shorter than TurnTo's minimum nickname length.
+ * @returns {string} - default nickname
+ */
+function getDefaultNickname() {
+    var nickname = trimName(Resource.msg('turnTo.sso.defaultNickname', 'turnTo', DEFAULT_NICKNAME));
+    return nickname.length >= MIN_NICKNAME_LENGTH ? nickname : DEFAULT_NICKNAME;
+}
+
+/**
  * @description Nickname for TurnTo when first or last name is missing. TurnTo requires nicknames to be at least
- * 5 characters, so the remaining name is used only when it meets that length; otherwise "Customer" is used.
+ * 5 characters, so the first name is used only when it meets that length; otherwise the default nickname is used.
  * @param {string} firstName - trimmed profile first name
  * @param {string} lastName - trimmed profile last name
  * @returns {string|null} - nickname, or null when both names are present
@@ -60,10 +74,10 @@ function getNickname(firstName, lastName) {
     if (firstName && lastName) {
         return null;
     }
-    if (firstName.length >= 5) {
+    if (firstName.length >= MIN_NICKNAME_LENGTH) {
         return firstName;
     }
-    return 'Customer';
+    return getDefaultNickname();
 }
 
 /**
@@ -133,6 +147,7 @@ function getLoggedInDataToken(currentCustomer) {
 }
 
 module.exports = {
+    DEFAULT_NICKNAME: DEFAULT_NICKNAME,
     getUserDataToken: getUserDataToken,
     getLoggedInDataToken: getLoggedInDataToken
 };

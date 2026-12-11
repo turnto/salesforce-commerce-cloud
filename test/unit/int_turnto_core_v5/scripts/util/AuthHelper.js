@@ -22,11 +22,16 @@ var encodingMock = {
     }
 };
 
-function loadAuthHelper(turnToKeys) {
+function loadAuthHelper(turnToKeys, resourceMessages) {
     return proxyquire('../../../../../cartridges/int_turnto_core_v5/cartridge/scripts/util/AuthHelper', {
         'dw/crypto/Mac': MacMock,
         'dw/crypto/Encoding': encodingMock,
         'dw/util/Bytes': BytesMock,
+        'dw/web/Resource': {
+            msg: function (key, bundle, defaultValue) {
+                return resourceMessages && Object.hasOwnProperty.call(resourceMessages, key) ? resourceMessages[key] : defaultValue;
+            }
+        },
         '*/cartridge/scripts/util/TurnToHelperUtil': {
             getLocalizedSitePreferenceFromRequestLocale: function () {
                 return turnToKeys;
@@ -86,7 +91,7 @@ describe('int_turnto_core_v5/cartridge/scripts/util/AuthHelper', function () {
             assert.equal(payload.nn, 'Sarah');
         });
 
-        it('uses Customer as the nickname instead of the last name when the first name is empty', function () {
+        it('uses the default nickname instead of the last name when the first name is empty', function () {
             var authHelper = loadAuthHelper({ turntoAuthKey: AUTH_KEY });
             var customer = createCustomer();
             customer.profile.firstName = null;
@@ -96,10 +101,10 @@ describe('int_turnto_core_v5/cartridge/scripts/util/AuthHelper', function () {
 
             assert.notProperty(payload, 'fn');
             assert.notProperty(payload, 'ln');
-            assert.equal(payload.nn, 'Customer');
+            assert.equal(payload.nn, authHelper.DEFAULT_NICKNAME);
         });
 
-        it('uses Customer as the nickname when the first name is shorter than 5 characters', function () {
+        it('uses the default nickname when the first name is shorter than 5 characters', function () {
             var authHelper = loadAuthHelper({ turntoAuthKey: AUTH_KEY });
             var customer = createCustomer();
             customer.profile.lastName = '';
@@ -108,7 +113,29 @@ describe('int_turnto_core_v5/cartridge/scripts/util/AuthHelper', function () {
 
             assert.notProperty(payload, 'fn');
             assert.notProperty(payload, 'ln');
-            assert.equal(payload.nn, 'Customer');
+            assert.equal(payload.nn, authHelper.DEFAULT_NICKNAME);
+        });
+
+        it('uses the default nickname from the turnTo resource bundle when it is overridden', function () {
+            var authHelper = loadAuthHelper({ turntoAuthKey: AUTH_KEY }, { 'turnTo.sso.defaultNickname': '  Valued shopper  ' });
+            var customer = createCustomer();
+            customer.profile.firstName = '';
+            customer.profile.lastName = '';
+
+            var payload = decodePayload(authHelper.getUserDataToken(customer));
+
+            assert.equal(payload.nn, 'Valued shopper');
+        });
+
+        it('falls back to the built-in default nickname when the resource override is shorter than 5 characters', function () {
+            var authHelper = loadAuthHelper({ turntoAuthKey: AUTH_KEY }, { 'turnTo.sso.defaultNickname': 'Bob' });
+            var customer = createCustomer();
+            customer.profile.firstName = '';
+            customer.profile.lastName = '';
+
+            var payload = decodePayload(authHelper.getUserDataToken(customer));
+
+            assert.equal(payload.nn, authHelper.DEFAULT_NICKNAME);
         });
 
         it('trims whitespace before checking nickname length and before sending names', function () {
@@ -123,12 +150,12 @@ describe('int_turnto_core_v5/cartridge/scripts/util/AuthHelper', function () {
             var shortPayload = decodePayload(authHelper.getUserDataToken(paddedShortName));
             var fullPayload = decodePayload(authHelper.getUserDataToken(paddedFullName));
 
-            assert.equal(shortPayload.nn, 'Customer');
+            assert.equal(shortPayload.nn, authHelper.DEFAULT_NICKNAME);
             assert.equal(fullPayload.fn, 'Jane');
             assert.equal(fullPayload.ln, 'Doe');
         });
 
-        it('uses Customer as the nickname when first and last name are empty', function () {
+        it('uses the default nickname when first and last name are empty', function () {
             var authHelper = loadAuthHelper({ turntoAuthKey: AUTH_KEY });
             var customer = createCustomer();
             customer.profile.firstName = '   ';
@@ -138,7 +165,7 @@ describe('int_turnto_core_v5/cartridge/scripts/util/AuthHelper', function () {
 
             assert.notProperty(payload, 'fn');
             assert.notProperty(payload, 'ln');
-            assert.equal(payload.nn, 'Customer');
+            assert.equal(payload.nn, authHelper.DEFAULT_NICKNAME);
         });
 
         it('signs the token with the site auth key using HS256', function () {
