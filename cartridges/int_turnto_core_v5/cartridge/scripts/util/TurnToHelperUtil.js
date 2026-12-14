@@ -265,6 +265,75 @@ var TurnToHelper = {
     },
 
     /**
+     * @name logJobError
+     * @desc logs a job step error and returns it formatted for appending to the job step status message
+     * @param {string} context - description of what failed
+     * @param {Error} error - the caught error
+     * @returns {string} - error message prefixed with ' ERROR: '
+     */
+    logJobError: function (context, error) {
+        var message = context + '. Error message: ' + (error && error.message ? error.message : error);
+        TurnToHelper.getLogger().error('{0}', message);
+        return ' ERROR: ' + message;
+    },
+
+    /**
+     * @name summarizeJobErrors
+     * @desc joins job step errors for the status message, capped so large exports do not produce oversized job messages
+     * @param {string[]} errors - formatted errors returned by logJobError
+     * @param {number} [maxErrors] - maximum number of errors to include, defaults to 10
+     * @returns {string} - joined errors, with a count of any omitted errors
+     */
+    summarizeJobErrors: function (errors, maxErrors) {
+        var limit = maxErrors || 10;
+        var summary = errors.slice(0, limit).join('');
+        if (errors.length > limit) {
+            summary += ' ... and ' + (errors.length - limit) + ' more error(s), see the job log for details.';
+        }
+        return summary;
+    },
+
+    /**
+     * @name closeQuietly
+     * @desc closes a reader, writer, or iterator, recording any failure instead of throwing so later cleanup still runs
+     * @param {Object} closeable - object with a close() method, may be null
+     * @param {string} context - description used in the error message
+     * @param {string[]} errors - array that receives the formatted error on failure
+     */
+    closeQuietly: function (closeable, context, errors) {
+        if (closeable == null) {
+            return;
+        }
+        try {
+            closeable.close();
+        } catch (e) {
+            errors.push(TurnToHelper.logJobError(context, e));
+        }
+    },
+
+    /**
+     * @name removeEmptyExportFile
+     * @desc deletes an export file that received no data rows so a header-only feed is never left behind for a later upload;
+     *       call after the file writer is closed
+     * @param {dw.io.File} exportFile - export file, may be null when no file was created
+     * @param {number} rowCount - number of data rows written to the file
+     * @param {string} context - description used in the error message
+     * @param {string[]} errors - array that receives the formatted error on failure
+     */
+    removeEmptyExportFile: function (exportFile, rowCount, context, errors) {
+        if (exportFile == null || rowCount > 0) {
+            return;
+        }
+        try {
+            if (exportFile.exists() && !exportFile.remove()) {
+                errors.push(TurnToHelper.logJobError(context, 'File.remove() returned false for ' + exportFile.getFullPath()));
+            }
+        } catch (e) {
+            errors.push(TurnToHelper.logJobError(context, e));
+        }
+    },
+
+    /**
 	 * @name getTurnToStarClass
 	 * @desc returns the turnto star class
 	 * @param {string} presentationID -

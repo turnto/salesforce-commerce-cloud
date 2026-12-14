@@ -13,11 +13,20 @@ var TurnToHelper = require('*/cartridge/scripts/util/TurnToHelperUtil');
 
 server.post('UserData', server.middleware.https, function (req, res, next) {
     var customer = session.getCustomer();
-    var userAuthToken = session.getSessionID();
     var isUserLoggedIn = customer.authenticated && customer.registered;
-    var userDataToken = isUserLoggedIn ? authHelper.getUserDataToken(customer, userAuthToken) : null;
 
     if (isUserLoggedIn) {
+        var userDataToken = authHelper.getUserDataToken(customer);
+        if (!userDataToken) {
+            Logger.error('SpeedFlex-UserData: Unable to generate userDataToken - check turntoAuthKey for locale {0}', request.locale);
+            res.json({
+                error: true,
+                errorMessage: 'TurnTo site preferences not configured',
+                isUserLoggedIn: false
+            });
+            return next();
+        }
+
         res.json({
             isUserLoggedIn: true,
             userDataToken: userDataToken
@@ -45,7 +54,7 @@ server.post('UserData', server.middleware.https, function (req, res, next) {
         }
     });
 
-    if (!rurlEndpoint) {
+    if (rurlEndpoint === null || !(rurlEndpoint >= 0)) {
         Logger.error('SpeedFlex-UserData: SpeedFlex-LoginRedirect endpoint not found in oAuthRenentryRedirectEndpoints');
         res.json({
             error: true,
@@ -67,10 +76,19 @@ server.post('UserData', server.middleware.https, function (req, res, next) {
 });
 
 server.post('LoggedInData', server.middleware.https, function (req, res, next) {
-
     var customer = session.getCustomer();
-    var userAuthToken = session.getSessionID();
-    var userDataToken = authHelper.getLoggedInDataToken(customer, userAuthToken);
+    var isUserLoggedIn = customer.authenticated && customer.registered;
+    var userDataToken = authHelper.getLoggedInDataToken(customer);
+
+    if (isUserLoggedIn && !userDataToken) {
+        Logger.error('SpeedFlex-LoggedInData: Unable to generate loggedInDataToken - check turntoAuthKey for locale {0}', request.locale);
+        res.json({
+            error: true,
+            errorMessage: 'TurnTo site preferences not configured',
+            userDataToken: null
+        });
+        return next();
+    }
 
     res.json({
         userDataToken: userDataToken

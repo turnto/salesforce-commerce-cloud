@@ -19,7 +19,6 @@ var TurnToHelper = require('*/cartridge/scripts/util/TurnToHelperUtil');
 var userData = function () {
     try {
         var customer = session.getCustomer();
-        var userAuthToken = session.getSessionID();
         var isUserLoggedIn = customer.authenticated && customer.registered;
         var userDataToken = null;
         if (isUserLoggedIn) {
@@ -36,7 +35,16 @@ var userData = function () {
                     return;
                 }
 
-                userDataToken = authHelper.getUserDataToken(customer, userAuthToken);
+                userDataToken = authHelper.getUserDataToken(customer);
+                if (!userDataToken) {
+                    Logger.error('SpeedFlex-UserData: Unable to generate userDataToken - check turntoAuthKey for locale {0}', request.locale);
+                    Response.renderJSON({
+                        error: true,
+                        errorMessage: 'TurnTo site preferences not configured',
+                        isUserLoggedIn: false
+                    });
+                    return;
+                }
             } catch (tokenError) {
                 Logger.error('Error generating userDataToken: {0}', tokenError.message);
                 Response.renderJSON({
@@ -111,8 +119,18 @@ var loginRedirect = function () {
 var loggedInData = function () {
     try {
         var customer = session.getCustomer();
-        var userAuthToken = session.getSessionID();
-        var userDataToken = authHelper.getLoggedInDataToken(customer, userAuthToken);
+        var isUserLoggedIn = customer.authenticated && customer.registered;
+        var userDataToken = authHelper.getLoggedInDataToken(customer);
+
+        if (isUserLoggedIn && !userDataToken) {
+            Logger.error('SpeedFlex-LoggedInData: Unable to generate loggedInDataToken - check turntoAuthKey for locale {0}', request.locale);
+            Response.renderJSON({
+                error: true,
+                errorMessage: 'TurnTo site preferences not configured',
+                userDataToken: null
+            });
+            return;
+        }
 
         Response.renderJSON({
             userDataToken: userDataToken
@@ -143,4 +161,6 @@ var logOut = function () {
 exports.UserData = guard.ensure(['https', 'post'], userData);
 exports.LoginRedirect = guard.ensure(['https', 'get'], loginRedirect);
 exports.LoggedInData = guard.ensure(['https', 'post'], loggedInData);
+exports.LoggedOut = guard.ensure(['https', 'post'], logOut);
+/** @deprecated Use SpeedFlex-LoggedOut (POST) instead. Kept for backwards compatibility with client customizations. */
 exports.Logout = guard.ensure(['https', 'get'], logOut);

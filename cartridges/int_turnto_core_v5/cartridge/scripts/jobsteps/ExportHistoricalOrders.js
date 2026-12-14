@@ -29,7 +29,9 @@ var OrderWriterHelper = require('*/cartridge/scripts/util/OrderWriterHelper');
  * @returns {dw.system.Status} The exit status for the job step
  */
 var run = function run() {
-    var fileWriter = null;
+    var errors = [];
+    var exportedRowCount = 0;
+    var stepFailed = false;
     try {
         var args = arguments[0];
 
@@ -54,14 +56,19 @@ var run = function run() {
         // Get the file path where the output will be stored
         var impexPath = File.getRootDirectory(File.IMPEX).getFullPath();
 
-        // loop through all allowed locales per site
-        TurnToHelper.getAllowedLocales().forEach(function (currentLocale) {
-            try {
-                var dateLimit = new Calendar();
-                dateLimit.add(Calendar.DAY_OF_YEAR, historicalOrderDays * -1);
+        var dateLimit = new Calendar();
+        dateLimit.add(Calendar.DAY_OF_YEAR, historicalOrderDays * -1);
 
+        // loop through all allowed locales per site
+        var allLocales = TurnToHelper.getAllowedLocales();
+        allLocales.forEach(function (currentLocale) {
+            var fileWriter = null;
+            var orders = null;
+            var orderExportFile = null;
+            var localeRowCount = 0;
+            try {
                 var query = 'creationDate >= {0} AND customerLocaleID = {1} AND status != {2} AND status != {3}';
-                var orders = OrderMgr.searchOrders(
+                orders = OrderMgr.searchOrders(
                     query,
                     'creationDate asc',
                     dateLimit.getTime(),
@@ -78,7 +85,7 @@ var run = function run() {
                     }
 
                     // Initialize a file writer for output
-                    var orderExportFile = new File(turntoDir.getFullPath() + File.SEPARATOR + exportFileName + '_' + currentLocale + '_' + Site.getCurrent().ID + '.txt');
+                    orderExportFile = new File(turntoDir.getFullPath() + File.SEPARATOR + exportFileName + '_' + currentLocale + '_' + Site.getCurrent().ID + '.txt');
 
                     fileWriter = new FileWriter(orderExportFile);
 
@@ -87,32 +94,41 @@ var run = function run() {
                     // set the request to the current locale so localized attributes will be used
                     request.setLocale(currentLocale);
 
-                    try {
-                        while (orders.hasNext()) {
-                            var order = orders.next();
+                    while (orders.hasNext()) {
+                        var order = orders.next();
+                        try {
                             // using the order writer helper, write the product data
-                            OrderWriterHelper.writeOrderData(order, fileWriter, currentLocale);
+                            var rowsWritten = OrderWriterHelper.writeOrderData(order, fileWriter, currentLocale);
+                            exportedRowCount += rowsWritten;
+                            localeRowCount += rowsWritten;
+                        } catch (e) {
+                            errors.push(TurnToHelper.logJobError('Failed to write order ' + order.getOrderNo() + ' for locale "' + currentLocale + '"', e));
                         }
-                    } finally {
-                        orders.close();
                     }
                 }
             } catch (e) {
-                throw new Error('FAILED: Error message: ' + e.message);
+                errors.push(TurnToHelper.logJobError('Failed to export orders for locale "' + currentLocale + '"', e));
             } finally {
-                if (fileWriter != null) {
-                    fileWriter.close();
-                }
+                TurnToHelper.closeQuietly(orders, 'Failed to close orders for locale "' + currentLocale + '"', errors);
+                TurnToHelper.closeQuietly(fileWriter, 'Failed to close export file for locale "' + currentLocale + '"', errors);
+                TurnToHelper.removeEmptyExportFile(orderExportFile, localeRowCount, 'Failed to remove empty export file for locale "' + currentLocale + '"', errors);
             }
         });
-        // }
-    } catch (exception) {
-        return new Status(Status.ERROR, 'ERROR', 'FAILED An exception occurred while attempting to export the orders. Error message: ' + exception.message);
-    } finally {
-        // check all readers are closed in case catch block is hit
-        if (!empty(fileWriter)) {
-            fileWriter.close();
+
+        if (errors.length && exportedRowCount === 0) {
+            stepFailed = true;
         }
+    } catch (exception) {
+        stepFailed = true;
+        errors.push(TurnToHelper.logJobError('An exception occurred while attempting to export the orders', exception));
+    }
+
+    // Files from locales that finished, or failed partway, are still uploaded; only fail the step when errors left no rows exported
+    if (stepFailed) {
+        return new Status(Status.ERROR, 'ERROR', 'FAILED Export Orders completed with ' + errors.length + ' error(s).' + TurnToHelper.summarizeJobErrors(errors));
+    }
+    if (errors.length) {
+        return new Status(Status.OK, 'COMPLETED_WITH_ERRORS', 'Export Orders completed with ' + errors.length + ' error(s).' + TurnToHelper.summarizeJobErrors(errors));
     }
     return new Status(Status.OK, 'OK', 'Export Orders was successful.');
 };

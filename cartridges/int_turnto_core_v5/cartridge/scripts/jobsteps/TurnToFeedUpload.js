@@ -90,88 +90,94 @@ var run = function run() {
                     var filteredExportFiles = exportFiles.clone();
                     for (var k = 0; k < exportFiles.size(); k++) {
                         var file = exportFiles[k];
-                        if (file.getName().match(filePattern) == null) {
-                            filteredExportFiles.remove(file);
-                        } else {
-                            // Localized siteKey and authKey, need to download per locale, added to the content body of the service request
-                            var ttSiteSet = siteAndAuthKeys.entrySet();
-                            var siteKey = null;
-                            var authKey = null;
-                            var domain = null;
-                            for (var ls = 0; ls < ttSiteSet.size(); ls++) {
-                                if (ttSiteSet[ls].value.locales.indexOf(locale) > -1) {
-                                    siteKey = JSON.parse(ttSiteSet[ls].key);
-                                    authKey = ttSiteSet[ls].value.authKey;
-                                    domain = 'www.' + ttSiteSet[ls].value.domain;
-                                    break;
-                                }
-                            }
-
-                            // If turntoAuthKey and turntoSiteKey values are not defined for a particular locale the job should skip the locale.
-                            if (empty(siteKey) || empty(authKey) || empty(domain)) {
-                                Logger.error('FAILED Missing Site key, Auth key, or domain for locale "' + locale + '".' +
-                                    ' Check turntoSiteAuthKeyJSON site preference. Site Key: ' + siteKey +
-                                    ', Auth Key: ' + authKey + ' Domain: ' + domain + ', Export File Name: ' + file.name);
-                                statusData.status = Status.ERROR;
-                                statusData.code = 'ERROR'
-                                statusData.message += ' - Locale: ' + locale + '. Error: Missing Site key, Auth key, or ' +
-                                    'domain for locale in turntoSiteAuthKeyJSON site preference. Site Key: ' + siteKey +
-                                    ', Auth Key: ' + authKey + ' Domain: ' + domain + ', Export File Name: ' + file.name;
+                        try {
+                            if (file.getName().match(filePattern) == null) {
+                                filteredExportFiles.remove(file);
                             } else {
-                                // feedUploadService
-                                var requestDataContainer =
-                                    ServiceFactory.buildFeedUploadRequestContainer(postFileLocation, file, siteKey, authKey, domain, feedStyle);
-                                if (logging) {
-                                    Logger.info('Post file location: ' + postFileLocation);
-                                    Logger.info('Export file: ' + file);
+                                // Localized siteKey and authKey, need to download per locale, added to the content body of the service request
+                                var ttSiteSet = siteAndAuthKeys.entrySet();
+                                var siteKey = null;
+                                var authKey = null;
+                                var domain = null;
+                                for (var ls = 0; ls < ttSiteSet.size(); ls++) {
+                                    if (ttSiteSet[ls].value.locales.indexOf(locale) > -1) {
+                                        siteKey = JSON.parse(ttSiteSet[ls].key);
+                                        authKey = ttSiteSet[ls].value.authKey;
+                                        domain = 'www.' + ttSiteSet[ls].value.domain;
+                                        break;
+                                    }
                                 }
 
-                                // call service, returns ok or error
-                                var feedUploadResult = FeedUploadService.call(requestDataContainer);
-                                if (feedUploadResult.isOk()) {
-                                    // Archive file
-                                    var archiveFile = new File(turntoDir.fullPath + File.SEPARATOR + 'Archive');
-
-                                    if (!archiveFile.exists()) {
-                                        archiveFile.mkdirs();
-                                    }
-                                    var theArchiveFile = new File(archiveFile.fullPath + File.SEPARATOR + file.getName());
-                                    file.renameTo(theArchiveFile);
-                                } else {
+                                // If turntoAuthKey and turntoSiteKey values are not defined for a particular locale the job should skip the locale.
+                                if (empty(siteKey) || empty(authKey) || empty(domain)) {
+                                    Logger.error('FAILED Missing Site key, Auth key, or domain for locale "' + locale + '".' +
+                                        ' Check turntoSiteAuthKeyJSON site preference. Site Key: ' + siteKey +
+                                        ', Auth Key: ' + authKey + ' Domain: ' + domain + ', Export File Name: ' + file.name);
                                     statusData.status = Status.ERROR;
                                     statusData.code = 'ERROR';
-                                    statusData.message += ' - Locale: ' + locale + '. Error: Failed to upload XML file ';
-                                    if (feedUploadResult.errorMessage) {
-                                        statusData.message += file.fullPath + ' - Error message: ' + feedUploadResult.errorMessage;
-                                        Logger.error('Feed upload service error for locale "' + locale + '" Error: ' +
-                                            feedUploadResult.error + ' ' + feedUploadResult.errorMessage);
+                                    statusData.message += ' - Locale: ' + locale + '. Error: Missing Site key, Auth key, or ' +
+                                        'domain for locale in turntoSiteAuthKeyJSON site preference. Site Key: ' + siteKey +
+                                        ', Auth Key: ' + authKey + ' Domain: ' + domain + ', Export File Name: ' + file.name;
+                                } else {
+                                    // feedUploadService
+                                    var requestDataContainer =
+                                        ServiceFactory.buildFeedUploadRequestContainer(postFileLocation, file, siteKey, authKey, domain, feedStyle);
+                                    if (logging) {
+                                        Logger.info('Post file location: ' + postFileLocation);
+                                        Logger.info('Export file: ' + file);
                                     }
-                                    if (feedUploadResult.unavailableReason) {
-                                        statusData.message += ' - Unavailable Reason: ' + feedUploadResult.unavailableReason;
-                                        Logger.error('Feed upload service unavailable for locale "' + locale + '" Reason: ' +
-                                            feedUploadResult.unavailableReason);
+
+                                    // call service, returns ok or error
+                                    var feedUploadResult = FeedUploadService.call(requestDataContainer);
+                                    if (feedUploadResult.isOk()) {
+                                        // Archive file
+                                        var archiveFile = new File(turntoDir.fullPath + File.SEPARATOR + 'Archive');
+
+                                        if (!archiveFile.exists()) {
+                                            archiveFile.mkdirs();
+                                        }
+                                        var theArchiveFile = new File(archiveFile.fullPath + File.SEPARATOR + file.getName());
+                                        file.renameTo(theArchiveFile);
+                                    } else {
+                                        statusData.status = Status.ERROR;
+                                        statusData.code = 'ERROR';
+                                        statusData.message += ' - Locale: ' + locale + '. Error: Failed to upload XML file ' + file.fullPath;
+                                        if (feedUploadResult.errorMessage) {
+                                            statusData.message += ' - Error message: ' + feedUploadResult.errorMessage;
+                                            Logger.error('Feed upload service error for locale "' + locale + '" Error: ' +
+                                                feedUploadResult.error + ' ' + feedUploadResult.errorMessage);
+                                        }
+                                        if (feedUploadResult.unavailableReason) {
+                                            statusData.message += ' - Unavailable Reason: ' + feedUploadResult.unavailableReason;
+                                            Logger.error('Feed upload service unavailable for locale "' + locale + '" Reason: ' +
+                                                feedUploadResult.unavailableReason);
+                                        }
                                     }
                                 }
                             }
+                        } catch (fileException) {
+                            statusData.status = Status.ERROR;
+                            statusData.code = 'ERROR';
+                            statusData.message += TurnToHelper.logJobError('Failed to upload file ' + file.fullPath + ' for locale "' + locale + '"', fileException);
                         }
                     }
 
                     if (filteredExportFiles.size() === 0 && noFilesFoundStatus === 'ERROR') {
                         statusData.status = Status.ERROR;
-                        statusData.code = 'ERROR'
+                        statusData.code = 'ERROR';
                         statusData.message += ' - Locale: ' + locale + '. Error: No files existed with file pattern: ' + filePattern;
                     }
                 }
             } catch (exception) {
                 statusData.status = Status.ERROR;
-                statusData.code = 'ERROR'
-                statusData.message += ' - Locale: ' + locale + '. Error: ' + exception.message;
+                statusData.code = 'ERROR';
+                statusData.message += TurnToHelper.logJobError('Failed to upload files for locale "' + locale + '"', exception);
             }
         }
     } catch (exception) {
         statusData.status = Status.ERROR;
-        statusData.code = 'ERROR'
-        statusData.message += ' - Error: ' + exception.message;
+        statusData.code = 'ERROR';
+        statusData.message += TurnToHelper.logJobError('An exception occurred while attempting to upload feed files', exception);
     }
 
     return new Status(statusData.status, statusData.code, statusData.message);

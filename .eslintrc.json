@@ -1,30 +1,86 @@
 {
-    "root": true,
-    "extends": [
-        "airbnb-base/legacy",
-        "prettier"
-    ],
-    "rules": {
-        "import/no-unresolved": "off",
-        "indent": ["error", 4, { "SwitchCase": 1, "VariableDeclarator": 1 }],
-        "func-names": "off",
-        "require-jsdoc": "error",
-        "valid-jsdoc": ["error", { "preferType": { "Boolean": "boolean", "Number": "number", "object": "Object", "String": "string" }, "requireReturn": false}],
-        "vars-on-top": "off",
-        "global-require": "off",
-        "no-shadow": ["error", { "allow": ["err", "callback"]}],
-        "max-len": "off",
-        "no-plusplus": "off",
-        "no-control-regex": 0
-    },
-    "globals": {
-        "empty": true,
-        "request": true,
-        "session": true,
-        "turnToConfig": "readonly",
-        "TurnToCmd": "readonly",
-        "turnToProductSku": "readonly",
-        "turnToSiteDataVars": "readonly",
-        "useVariantsPreference": "readonly"
+  "root": true,
+  "extends": [
+    "airbnb-base/legacy",
+    "prettier"
+  ],
+  "plugins": ["jsdoc"],
+  "settings": {
+    "jsdoc": {
+      "preferredTypes": { "Boolean": "boolean", "Number": "number", "object": "Object", "String": "string" }
     }
+  },
+  "env": {
+    "es6": false,
+    "node": true
+  },
+  "globals": {
+    "session": "readonly",
+    "request": "readonly",
+    "response": "readonly",
+    "customer": "readonly",
+    "dw": "readonly",
+    "empty": "readonly",
+    "PIPELET_ERROR": "readonly",
+    "PIPELET_NEXT": "readonly",
+    "PIPELET_ERROR_EXIT": "readonly",
+    "turnToConfig": "readonly",
+    "TurnToCmd": "readonly",
+    "turnToProductSku": "readonly",
+    "turnToSiteDataVars": "readonly",
+    "useVariantsPreference": "readonly"
+  },
+  "parserOptions": {
+    "ecmaVersion": 5,
+    "sourceType": "script"
+  },
+  "rules": {
+    "import/no-unresolved": "off",
+    "indent": ["error", 4, { "SwitchCase": 1, "VariableDeclarator": 1 }],
+    "func-names": "off",
+    "jsdoc/require-jsdoc": "error",
+    "jsdoc/check-param-names": "error",
+    "jsdoc/check-types": "error",
+    "jsdoc/require-param": "error",
+    "jsdoc/require-param-type": "error",
+    "jsdoc/require-returns-type": "error",
+    "jsdoc/valid-types": "error",
+    "vars-on-top": "off",
+    "global-require": "off",
+    "no-shadow": ["error", { "allow": ["err", "callback"]}],
+    "max-len": "off",
+    "no-plusplus": "off",
+    "linebreak-style": 0
+  },
+  "overrides": [
+    {
+      "files": ["cartridges/**/client/**/js/**/*.js"],
+      "env": {
+        "browser": true,
+        "es6": true
+      },
+      "parserOptions": {
+        "ecmaVersion": 2020,
+        "sourceType": "script"
+      },
+      "rules": {
+        "jsdoc/require-jsdoc": "off"
+      }
+    },
+    {
+      "files": ["test/**/*.js"],
+      "env": {
+        "mocha": true,
+        "node": true,
+        "es6": true
+      },
+      "parserOptions": {
+        "ecmaVersion": 2018
+      },
+      "rules": {
+        "strict": "off",
+        "jsdoc/require-jsdoc": "off"
+      }
+    }
+  ]
 }

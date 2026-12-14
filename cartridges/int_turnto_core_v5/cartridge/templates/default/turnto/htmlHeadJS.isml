@@ -1,6 +1,9 @@
 <!--suppress CheckEmptyScriptTag -->
-<iscomment>This template includes the turnToConfig object configuration for dynamic page IDs.
-NOTE: The template only features base functionality out of the box, in order to get advanced features you will need to configure via the following code, other installation code and TurnTo dashboard, see documentation for further details.
+<iscomment>
+    This template includes the turnToConfig object configuration for dynamic page IDs.
+    NOTE: The template only features base functionality out of the box, in order to get advanced features you will need
+        to configure via the following code, other installation code and TurnTo dashboard, see documentation for further
+        details.
 </iscomment>
 
 <isset name="TurnToHelper" value="${require('*/cartridge/scripts/util/TurnToHelperUtil')}" scope="page"/>
@@ -9,22 +12,33 @@ NOTE: The template only features base functionality out of the box, in order to 
 <isif condition="${pageID === 'pdp-page'}">
     <isif condition="${Resource.msg('turnTo.isSFRA','turnTo','false') === 'true'}">
         <isset name="productId" value="${product.id}" scope="page" />
-    <iselse>
+    <iselse/>
         <isset name="productId" value="${pdict.Product.ID}" scope="page" />
     </isif>
     <isset name="product_sku" value="${TurnToHelper.getProductSku(productId)}" scope="page"/>
     <script type="text/javascript">var turnToProductSku = '<isprint value="${product_sku}" encoding="jsonvalue"/>'</script>
-<iselse>
+<iselse/>
     <isset name="product_sku" value="" scope="page"/>
     <script type="text/javascript">var turnToProductSku = '<isprint value="${product_sku}" encoding="jsonvalue"/>'</script>
 </isif>
 
+<isscript>
+    var System = require('dw/system/System');
+    var mode = System.getCompatibilityMode(); // e.g. 2102 or 1802
+    // Format 2102 -> "21.2"
+    var compatibilityMode = mode ? (Math.floor(mode / 100) + '.' + (mode % 100)) : 'unknown';
+</isscript>
+<isscript>
+    var ttPluginVersion = Resource.msg('turnTo.version.turnToCartridge', 'turnTo', '');
+    var ttArchitecture = Resource.msg('turnTo.version.architecture', 'turnTo', '');
+    var ttArchitectureVersion = Resource.msg('global.version.number', 'version', Resource.msg('revisioninfo.revisionnumber', 'revisioninfo', 'unknown'));
+</isscript>
+
 <isset name="ServiceFactory" value="${require('*/cartridge/scripts/util/ServiceFactory')}" scope="page"/>
 <script type="text/javascript">
-    var useVariantsPreference = <isprint value="${ServiceFactory.getUseVariantsPreference()}" encoding="jshtml"/>
+    var useVariantsPreference = <isprint value="${!!ServiceFactory.getUseVariantsPreference()}" encoding="jshtml"/>
 </script>
 
-<isset name="baseSiteVer" value="${Resource.msg('global.version.number','version', Resource.msg('revisioninfo.revisionnumber','revisioninfo','unknown version'))}" scope="page"/>
 <script type="text/javascript">
 	//NOTE: The following conditionals are examples, please adjust as necessary for your implementation
 	//NOTE: These can be modified if you need more or less defined page IDs. Be sure to also modify the page IDs in 'TurnToHelperUtil.js', function 'getPageID'
@@ -35,22 +49,25 @@ NOTE: The template only features base functionality out of the box, in order to 
                 type: 'post',
                 dataType: 'json',
                 success: function (data) {
-                    if (data.error) {
-                        console.error('SpeedFlex SSO Error:', data.errorMessage);
+                    if (!data || data.error) {
+                        console.error('SpeedFlex SSO Error:', data && data.errorMessage);
+                        TurnToCmd('ssoRegDone', { context: contextObj, userDataToken: null });
                         return;
                     }
 
                     if (data.isUserLoggedIn) {
-                        TurnToCmd('ssoRegDone', { context: contextObj, userDataToken: data.userDataToken });
+                        TurnToCmd('ssoRegDone', { context: contextObj, userDataToken: data.userDataToken || null });
                     } else if (data.redirectUrl) {
                         window.sessionStorage.setItem('ttContextObj', contextObj);
                         window.location.href = data.redirectUrl;
                     } else {
                         console.error('SpeedFlex SSO Error: No redirect URL provided');
+                        TurnToCmd('ssoRegDone', { context: contextObj, userDataToken: null });
                     }
                 },
                 error: function (jqXHR, textStatus, errorThrown) {
                     console.error('SpeedFlex SSO AJAX Error:', errorThrown);
+                    TurnToCmd('ssoRegDone', { context: contextObj, userDataToken: null });
                 }
             });
         },
@@ -60,17 +77,21 @@ NOTE: The template only features base functionality out of the box, in order to 
                 type: 'post',
                 dataType: 'json',
                 success: function (data) {
-                    TurnToCmd('loggedInDataFnDone', { context: contextObj, loggedInData: data.userDataToken });
+                    if (!data || data.error) {
+                        console.error('SpeedFlex SSO Error:', data && data.errorMessage);
+                    }
+                    TurnToCmd('loggedInDataFnDone', { context: contextObj, loggedInData: (data && data.userDataToken) || null });
                 },
                 error: function (jqXHR, textStatus, errorThrown) {
                     console.error('SpeedFlex SSO AJAX Error:', errorThrown);
+                    TurnToCmd('loggedInDataFnDone', { context: contextObj, loggedInData: null });
                 }
             });
         },
         logout: function() {
             $.ajax({
                 url: "${URLUtils.url('SpeedFlex-LoggedOut')}",
-                type: 'get',
+                type: 'post',
                 dataType: 'json',
                 success: function (data) {},
                 error: function (jqXHR, textStatus, errorThrown) {
@@ -88,52 +109,56 @@ NOTE: The template only features base functionality out of the box, in order to 
             xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
 
             xhr.onload = function() {
+                var userDataToken = null;
                 try {
                     if (xhr.status === 200) {
                         var data = JSON.parse(xhr.responseText);
 
-                        if (data.error) {
-                            console.error('SpeedFlex SSO Error in ssoRegistered:', data.errorMessage);
-                            window.sessionStorage.removeItem('ttContextObj');
-                            return;
-                        }
-
-                        if (data.isUserLoggedIn) {
-                            TurnToCmd('ssoRegDone', { context: contextObj, userDataToken: data.userDataToken });
+                        if (!data || data.error) {
+                            console.error('SpeedFlex SSO Error in ssoRegistered:', data && data.errorMessage);
+                        } else if (data.isUserLoggedIn) {
+                            userDataToken = data.userDataToken || null;
                         } else {
                             console.error('SpeedFlex SSO: User still not logged in after redirect');
                         }
+                    } else {
+                        console.error('SpeedFlex SSO AJAX Error:', xhr.status);
                     }
                 } catch (e) {
                     console.error("Error parsing response in ssoRegistered:", e);
                 }
                 window.sessionStorage.removeItem('ttContextObj');
+                TurnToCmd('ssoRegDone', { context: contextObj, userDataToken: userDataToken });
             };
 
             xhr.onerror = function() {
                 console.error('SpeedFlex SSO AJAX Error:', xhr.status);
                 window.sessionStorage.removeItem('ttContextObj');
+                TurnToCmd('ssoRegDone', { context: contextObj, userDataToken: null });
             };
 
             xhr.send();
         }
     }
 
-	var extensionVersion = {
-		architecture: "${Resource.msg('turnTo.version.architecture','turnTo','')}",
-		sfccPlatform: "${Resource.msg('global.version.number','version', Resource.msg('revisioninfo.revisionnumber','revisioninfo','unknown version'))}",
-		turnToCartridge: "${Resource.msg('turnTo.version.turnToCartridge','turnTo','')}"
-	};
+    var commercePlatform = {
+        name: "sfcc",
+        platformVersion: '<isprint value="${compatibilityMode}" encoding="jsblock"/>',
+        pluginVersion: '<isprint value="${ttPluginVersion}" encoding="jsblock"/>',
+        architecture: '<isprint value="${ttArchitecture}" encoding="jsblock"/>',
+        architectureVersion: '<isprint value="${ttArchitectureVersion}" encoding="jsblock"/>',
+    };
 
     var turnToConfig = {
-        locale: "${request.getLocale()}",
-        extensionVersion: extensionVersion,
+        locale: '<isprint value="${request.getLocale()}" encoding="jsblock"/>',
+        commercePlatform: commercePlatform,
         sso: ssoConfig
     };
 
-	if('${pageID}' === 'pdp-page') {
+    var ttPageID = '<isprint value="${pageID}" encoding="jsblock"/>';
+	if(ttPageID === 'pdp-page') {
         turnToConfig.pageId = "pdp-page";
-        turnToConfig.sku = "${product_sku}";
+        turnToConfig.sku = '<isprint value="${product_sku}" encoding="jsblock"/>';
         /* Optional: "Gallery Row Widget" - Add one or more SKUs as an array */
         // turnToConfig.gallery = {
         //     skus: []
@@ -148,10 +173,10 @@ NOTE: The template only features base functionality out of the box, in order to 
         //     onFinish: function() {}
         // };
         ssoRegistered()
-	} else if ('${pageID}' === 'order-confirmation-page') {
+	} else if (ttPageID === 'order-confirmation-page') {
         turnToConfig.pageId = "order-confirmation-page";
-        turnToConfig.sku = "${product_sku}";
-	} else if ('${pageID}' === 'search-page') {
+        turnToConfig.sku = '<isprint value="${product_sku}" encoding="jsblock"/>';
+	} else if (ttPageID === 'search-page') {
         turnToConfig.pageId = "search-page";
         /* Optional: "Comments Pinboard Teaser" */
         // turnToConfig.commentsPinboardTeaser = {
@@ -161,11 +186,11 @@ NOTE: The template only features base functionality out of the box, in order to 
         //     brands: [],
         //     onFinish: function() {}
         // }
-	} else if ('${pageID}' === 'pinboard-page') {
+	} else if (ttPageID === 'pinboard-page') {
         turnToConfig.pageId = "vc-pinboard-page";
         /* Optional: "Visual Content Pinboard" - Add SKUs, tags, brands, or any combination. */
         // turnToConfig.vcPinboard = {};
-	} else if ('${pageID}' === 'landing-page') {
+	} else if (ttPageID === 'landing-page') {
         turnToConfig.pageId = "email-landing-page";
     } else {
 		turnToConfig.pageId = "non-defined-page";
